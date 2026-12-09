@@ -1,7 +1,8 @@
 {
  "site": "all",
- "version": "2026-12-09c",
+ "version": "2026-12-09d",
  "files": {
-  "js/lufs.js": "c1712d4ef0dc944c762b001a13314b6c3f19601d9e7381160923f48b072d0b90"
+  "js/lufs.js": "c1712d4ef0dc944c762b001a13314b6c3f19601d9e7381160923f48b072d0b90",
+  "wm/update.php": "ea09441af47865ecd33f228129e79d6c61c2a998b3a029c4153cbb985fd3aaf2"
  }
 }
