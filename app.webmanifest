@@ -1,0 +1,10 @@
+{
+ "name": "Wrong Moon",
+ "short_name": "Wrong Moon",
+ "start_url": "app.php",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#000000",
+ "theme_color": "#000000",
+ "icons": [{ "src": "frames/000.png", "sizes": "any", "type": "image/png" }]
+}
