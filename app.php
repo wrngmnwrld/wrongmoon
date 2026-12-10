@@ -166,7 +166,8 @@ $paired = wm_pair_key() !== '';
       '<div class="row"><span>GitHub</span><span class="' + (neu ? 'new' : '') + '">' + esc(r.gh || '?') + (neu ? ' neu' : '') + '</span></div>' +
       '<div class="row"><span>Besucher heute</span><span>' + r.visitors + '</span></div>' +
       '<div class="row"><span>Gespielt heute</span><span>' + r.plays + '</span></div>' +
-      '<div class="row"><span>Tracks</span><span>' + r.tracks + '</span></div>';
+      '<div class="row"><span>Tracks</span><span>' + r.tracks + '</span></div>' +
+      (r.free ? '<div class="row"><span>Speicher frei</span><span>' + (r.free / 1073741824).toFixed(1).replace('.', ',') + ' GB</span></div>' : '');
   }
   const both = action => Promise.all([HERE, OTHER].map(s => act(s, action).catch(e => ({ ok: false, error: 'Verbindung weg' })).then(r => { card(s, r); return [s, r]; })));
 
