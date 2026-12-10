@@ -132,6 +132,16 @@ if (($_GET['orig'] ?? '') !== '' && ($_GET['k'] ?? '') === hash_hmac('sha256', '
     @set_time_limit(600); readfile($f); exit;
 }
 
+// Abhören im Admin: direkt über die Anmeldung, ohne Abspiel-Schlüssel
+if (($_GET['listen'] ?? '') !== '' && ($_GET['k'] ?? '') === hash_hmac('sha256', 'listen', $_SESSION['csrf'])) {
+    $t = wm_tracks()[(string)$_GET['listen']] ?? null;
+    $f = $t ? WM_AUDIO . '/' . basename($t['file']) : '';
+    if ($f === '' || !is_file($f)) { http_response_code(404); exit; }
+    session_write_close();
+    header('Content-Type: audio/mpeg'); header('Content-Length: ' . filesize($f)); header('Cache-Control: no-store, private');
+    @set_time_limit(600); readfile($f); exit;
+}
+
 // Original in Stücken nachreichen (unverändert, nur Archiv)
 if (($_POST['action'] ?? '') === 'orig_chunk') {
     header('Content-Type: application/json; charset=utf-8');
@@ -538,7 +548,7 @@ if ($storyId !== '' && isset($allTr[$storyId])):
     <?php foreach ($tracks as $logo => $t): ?>
     <tr>
       <?php $isSealed = $sealed($t); ?>
-      <td><button type="button" class="pl" data-src="stream.php?t=<?= h(rawurlencode(wm_make_token((string)$logo))) ?>" title="Anhören">▶</button></td>
+      <td><button type="button" class="pl" data-src="?listen=<?= h(rawurlencode((string)$logo)) ?>&k=<?= h(hash_hmac('sha256', 'listen', $_SESSION['csrf'])) ?>" title="Anhören">▶</button></td>
       <td>
         <?php if ($isSealed): ?><?= h($t['title']) ?><?php else: ?>
         <form method="post" class="inline">
