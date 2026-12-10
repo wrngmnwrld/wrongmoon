@@ -76,7 +76,7 @@ function wm_status(): array {
     $d = $s['days'][$day] ?? [];
     $plays = 0; foreach (($d['plays'] ?? []) as $p) $plays += (int)($p['start'] ?? 0);
     return ['site' => WM_SITE, 'version' => (string)($cfg['version'] ?? ''), 'gh' => $cfg['gh_seen']['version'] ?? '', 'gh_at' => $cfg['gh_seen']['at'] ?? '',
-            'tracks' => count(wm_tracks()), 'visitors' => (int)($d['uniques'] ?? 0), 'plays' => $plays];
+            'tracks' => count(wm_tracks()), 'visitors' => (int)($d['uniques'] ?? 0), 'plays' => $plays, 'free' => (int)(@disk_free_space(WM_DATA) ?: 0)];
 }
 
 function wm_track_list(): array {
