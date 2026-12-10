@@ -57,6 +57,13 @@ if (isset($_GET['do'])) {
         $r = wm_remote_call('status');
         echo json_encode(['ok' => true, 'test' => $r], JSON_UNESCAPED_UNICODE); exit;
     }
+    if ($do === 'brand') {   // Hauptlogo: hier speichern und an die Partnerseite geben
+        $files = ['icon180' => (string)($in['icon180'] ?? ''), 'icon32' => (string)($in['icon32'] ?? ''), 'og' => (string)($in['og'] ?? '')];
+        $r = wm_brand_save($files);
+        $msg = '.' . WM_SITE . ': ' . ($r['ok'] ? 'übernommen' : $r['error']);
+        if ($r['ok'] && wm_pair_key() !== '') { $p = wm_remote_call('brand_set', $files); $msg .= "\n." . wm_partner_site() . ': ' . ($p['ok'] ? 'übernommen' : ($p['error'] ?? '?')); }
+        echo json_encode(['ok' => $r['ok'], 'msg' => $msg, 'icon' => wm_brand_url('icon180')], JSON_UNESCAPED_UNICODE); exit;
+    }
     $site = (string)($in['site'] ?? WM_SITE);
     $action = (string)($in['action'] ?? '');
     if (!in_array($action, ['status', 'gh_check', 'gh_pull', 'tracks', 'link'], true)) { echo json_encode(['ok' => false, 'error' => 'Unbekannt.']); exit; }
@@ -76,8 +83,9 @@ $paired = wm_pair_key() !== '';
 <meta name="apple-mobile-web-app-title" content="Wrong Moon">
 <meta name="theme-color" content="#000000">
 <link rel="manifest" href="app.webmanifest">
-<link rel="apple-touch-icon" href="frames/000.png">
-<link rel="icon" href="frames/000.png">
+<?php $ic = wm_brand_url('icon180') ?: 'frames/000.png'; ?>
+<link rel="apple-touch-icon" href="<?= h($ic) ?>">
+<link rel="icon" href="<?= h($ic) ?>">
 <title>Wrong Moon</title>
 <style>
   :root{color-scheme:dark}
@@ -134,6 +142,16 @@ $paired = wm_pair_key() !== '';
   <div class="seg"><button data-s="world">.world</button><button data-s="net">.net</button></div>
   <div class="msg" id="m-tr"></div>
   <ul id="tracks"></ul>
+
+  <h2>Hauptlogo</h2>
+  <p class="hint">App-Icon, Browser-Symbol und Vorschaubild beim Teilen der Seite. Gilt für beide Seiten.</p>
+  <div style="display:flex;gap:12px;align-items:center">
+    <img id="lg-prev" src="<?= h($ic) ?>" alt="" style="width:64px;height:64px;border-radius:14px;background:#111;border:1px solid #333">
+    <input type="file" id="lg-file" accept="image/*" style="margin:0">
+  </div>
+  <button class="ghost" id="b-logo">Logo übernehmen</button>
+  <div class="msg" id="m-logo"></div>
+  <canvas id="lg-c" style="display:none"></canvas>
 
   <h2>Kopplung</h2>
   <div id="pair">
@@ -217,6 +235,25 @@ $paired = wm_pair_key() !== '';
     const t = r.test || {};
     say($('m-pair'), t.ok ? 'Gekoppelt. wrongmoon.' + OTHER + ' antwortet.' : 'Schlüssel gespeichert, aber wrongmoon.' + OTHER + ' antwortet noch nicht: ' + (t.error || '?'), !t.ok);
     if (t.ok) { $('pair-state').textContent = 'Gekoppelt mit wrongmoon.' + OTHER + '.'; both('status'); }
+  };
+
+  const lc = $('lg-c'), lg = lc.getContext('2d');
+  const render = (img, w, h, type, q) => {   // Logo mittig auf Schwarz eingepasst
+    lc.width = w; lc.height = h; lg.fillStyle = '#000'; lg.fillRect(0, 0, w, h);
+    const s = Math.min(w / img.width, h / img.height), dw = img.width * s, dh = img.height * s;
+    lg.imageSmoothingQuality = 'high'; lg.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+    return lc.toDataURL(type, q).split(',')[1];
+  };
+  $('b-logo').onclick = async () => {
+    const f = $('lg-file').files[0]; if (!f) return say($('m-logo'), 'Erst ein Bild auswählen.', true);
+    const b = $('b-logo'); b.disabled = true;
+    try {
+      const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('Bild nicht lesbar.')); i.src = URL.createObjectURL(f); });
+      const r = await call('brand', { icon180: render(img, 180, 180, 'image/png'), icon32: render(img, 32, 32, 'image/png'), og: render(img, 1200, 630, 'image/jpeg', 0.88) });
+      say($('m-logo'), r.msg || r.error, !r.ok);
+      if (r.ok && r.icon) $('lg-prev').src = r.icon;
+    } catch (e) { say($('m-logo'), 'Fehler: ' + e.message, true); }
+    b.disabled = false;
   };
 
   both('status');

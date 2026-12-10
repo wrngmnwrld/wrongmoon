@@ -1,6 +1,7 @@
 <?php
 // Fernsteuerung: angemeldet bleiben, Kopplung world <-> net, gemeinsame Aktionen für App und Admin
 
+require_once __DIR__ . '/brand.php';
 define('WM_REMEMBER', WM_DATA . '/remember.json');
 const WM_REMEMBER_DAYS = 90;
 
@@ -65,6 +66,7 @@ function wm_act(string $action, array $args = []): array {
         case 'gh_pull': $r = wm_gh_pull(); return ['ok' => $r['ok'], 'msg' => $r['ok'] ? $r['msg'] : 'GitHub: ' . $r['error']] + wm_status();
         case 'tracks':  return ['ok' => true, 'tracks' => wm_track_list()];
         case 'link':    return wm_link_for((string)($args['id'] ?? ''));
+        case 'brand_set': return wm_brand_save($args);
     }
     return ['ok' => false, 'error' => 'Unbekannte Aktion.'];
 }
