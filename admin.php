@@ -578,14 +578,24 @@ if ($storyId !== '' && isset($allTr[$storyId])):
   </table>
   <audio id="pl-a" preload="none"></audio>
   <script>
-  (() => {
-    const a = document.getElementById('pl-a'); let cur = null;
-    document.querySelectorAll('button.pl').forEach(b => b.addEventListener('click', () => {
-      if (cur === b) { if (a.paused) { a.play(); b.textContent = '❚❚'; } else { a.pause(); b.textContent = '▶'; } return; }
-      if (cur) cur.textContent = '▶';
-      cur = b; a.src = b.dataset.src; a.play().catch(() => {}); b.textContent = '❚❚';
+  (() => {   // Abhören: Datei erst laden (Safari spielt sonst teils stumm), dann aus dem Speicher abspielen
+    const a = document.getElementById('pl-a'); let cur = null, url = null, seq = 0;
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+    const done = () => { if (cur) cur.textContent = '▶'; cur = null; };
+    document.querySelectorAll('button.pl').forEach(b => b.addEventListener('click', async () => {
+      if (cur === b && url) { if (a.paused) { a.play(); b.textContent = '❚❚'; } else { a.pause(); b.textContent = '▶'; } return; }
+      a.pause(); if (cur) cur.textContent = '▶';
+      cur = b; const my = ++seq; b.textContent = '…';
+      a.src = 'js/silence.mp3'; a.play().catch(() => {});   // Ton noch innerhalb des Klicks freigeben
+      try {
+        const r = await fetch(b.dataset.src, { credentials: 'same-origin', cache: 'no-store' });
+        if (!r.ok) throw new Error('Server antwortet ' + r.status + (r.status === 403 ? ' (Seite neu laden)' : ''));
+        const blob = await r.blob(); if (my !== seq) return;
+        if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(new Blob([blob], { type: 'audio/mpeg' }));
+        a.src = url; await a.play(); b.textContent = '❚❚';
+      } catch (e) { if (my !== seq) return; b.textContent = '▶'; cur = null; url = null; alert('Abspielen ging nicht: ' + e.message); }
     }));
-    a.addEventListener('ended', () => { if (cur) cur.textContent = '▶'; cur = null; });
+    a.addEventListener('ended', () => { if (a.src.startsWith('blob:')) done(); });
   })();
   </script>
 </section>
