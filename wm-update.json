@@ -1,13 +1,15 @@
 {
  "site": "all",
- "version": "2026-12-10b",
+ "version": "2026-12-10c",
  "files": {
   "js/lufs.js": "c1712d4ef0dc944c762b001a13314b6c3f19601d9e7381160923f48b072d0b90",
   "wm/update.php": "ea09441af47865ecd33f228129e79d6c61c2a998b3a029c4153cbb985fd3aaf2",
-  "wm/remote.php": "e8823979f84dea4bb3c6ff53a0a94a8302b8020660e58968c822621b5f06724a",
+  "wm/remote.php": "2242f324f9c41de98fee722f4a92fd301193712e304c5b1f944e2cfd3ae1c8c7",
+  "wm/brand.php": "5ad28926bd8fd7a65b4d46f4d5dac186cde0e2d89fe5eefe8ba26d31cf742c81",
   "remote.php": "995b5ade1fa66fe4ecd1d84a75b4bb774ef158fc9421f642c49f423c1dfcf3df",
-  "app.php": "33889825296d1be4abd299020e69e86fd9dd9f440f598b30489bfb880d0e0374",
+  "app.php": "62c7df122f1964d36de56a96b8006accefefd34618945c698b42958ee1bd5f03",
   "app.webmanifest": "57bd8b1c2a13c0e34f3e349cb90ce6d0ccd97cbdb5cc5b29715cb35f0d2159ae",
-  "admin.php": "2549b35802dc81cf45aabc8febedebca891df78cf2039b744787f55f9f38fa5a"
+  "admin.php": "2549b35802dc81cf45aabc8febedebca891df78cf2039b744787f55f9f38fa5a",
+  "index.php": "4fa4f6f0340cf87f8e7d45ce17989ade5f4946a78df22998c3b05346f15899c2"
  }
 }
