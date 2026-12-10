@@ -44,6 +44,7 @@ function wm_remote_call(string $action, array $args = []): array {
     $out = curl_exec($c); $code = (int)curl_getinfo($c, CURLINFO_RESPONSE_CODE); $err = curl_error($c); curl_close($c);
     if ($out === false) return ['ok' => false, 'error' => 'Keine Verbindung zu wrongmoon.' . wm_partner_site() . ' (' . $err . ').'];
     $r = json_decode((string)$out, true);
+    if (is_array($r) && isset($r['fp'])) $r['error'] .= ' (Kennung hier ' . substr(hash('sha256', $key), 0, 6) . ', dort ' . $r['fp'] . ($r['skew'] !== null && abs((int)$r['skew']) > 60 ? ', Uhrzeit-Abstand ' . (int)$r['skew'] . ' s' : '') . ')';
     if (!is_array($r)) return ['ok' => false, 'error' => 'wrongmoon.' . wm_partner_site() . ' antwortet nicht wie erwartet (' . $code . '). Hat sie schon das neueste Update?'];
     return $r;
 }
