@@ -42,9 +42,10 @@ $icon = wm_brand_url('icon180') ?: wm_frame_url(0); $fav = wm_brand_url('icon32'
   html,body{margin:0;padding:0;height:100%;background:#111;overflow:hidden}
   body{cursor:pointer;-webkit-user-select:none;user-select:none;font-family:-apple-system,system-ui,"Helvetica Neue",sans-serif;color:#fff}
   .stage{position:fixed;inset:0;background:#111 no-repeat center center;background-size:cover}
-  <?php if ($HD): ?>body.novid #gif<?php else: ?>#gif<?php endif; ?>{background-image:url('wrongmoon_500x500px.gif')}
+  #gif{background-image:url('wrongmoon_500x500px.gif')}
   #still{display:none}
-  video.stage{width:100%;height:100%;object-fit:cover;pointer-events:none}
+  video.stage{width:100%;height:100%;object-fit:cover;pointer-events:none;opacity:0;transition:opacity .3s}
+  body.vidok #vid{opacity:1}
   body.novid #vid{display:none}
   body.stopped #gif,body.stopped #vid{display:none}
   body.stopped #still{display:block}
@@ -114,7 +115,7 @@ $icon = wm_brand_url('icon180') ?: wm_frame_url(0); $fav = wm_brand_url('icon32'
 </head>
 <body>
 <div id="gif" class="stage"></div>
-<?php if ($HD): ?><video id="vid" class="stage" src="hd/hd.mp4" poster="hd/000.jpg" autoplay muted loop playsinline disablepictureinpicture disableremoteplayback></video><?php endif; ?>
+<?php if ($HD): ?><video id="vid" class="stage" src="hd/hd.mp4" autoplay muted loop playsinline disablepictureinpicture disableremoteplayback></video><?php endif; ?>
 <div id="still" class="stage"></div>
 
 <div id="panel">
@@ -166,12 +167,13 @@ $icon = wm_brand_url('icon180') ?: wm_frame_url(0); $fav = wm_brand_url('icon32'
   const FDIR = <?= json_encode(wm_frame_dir()) ?>;
   const frame = n => FDIR[0] + String(n).padStart(3,'0') + FDIR[1];
 
-  // HD-Karussell: Video statt GIF. Spielt es nicht (z. B. Stromsparmodus), läuft das Original-GIF.
+  // HD-Karussell: Das GIF läuft sofort; das Video legt sich erst darüber, wenn es wirklich abspielt (sonst bleibt das GIF).
   const vid = document.getElementById('vid');
   if (vid) {
     let was = null, mo = null;
     const fallback = () => { if (mo) mo.disconnect(); vid.pause(); vid.removeAttribute('src'); body.classList.add('novid'); };
     vid.addEventListener('error', fallback);
+    vid.addEventListener('playing', () => body.classList.add('vidok'));
     const go = () => {
       const st = body.classList.contains('stopped'); if (st === was) return; was = st;
       if (st) vid.pause(); else { const p = vid.play(); if (p) p.catch(fallback); }
