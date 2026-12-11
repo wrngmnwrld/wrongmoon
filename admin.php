@@ -256,6 +256,12 @@ $act = $csrf_ok ? (string)($_POST['action'] ?? '') : '';
 wm_visitor();   // Abspiel-Kennung vor jeder Ausgabe setzen (für Story-Studio)
 if (!wm_is_artist()) wm_mark_artist();   // dieses Gerät als „Künstler“ merken
 
+if ($act === 'listkey_make' || $act === 'listkey_off') {   // schreibgeschützter Listen-Link für Claude
+    $cfg = wm_config();
+    if ($act === 'listkey_make') { $cfg['list_key'] = bin2hex(random_bytes(16)); $msg = 'Neuer Lese-Link erzeugt. Ein alter Link gilt nicht mehr.'; }
+    else { unset($cfg['list_key']); $msg = 'Lese-Link abgeschaltet.'; }
+    wm_save_json(WM_CONFIG, $cfg);
+}
 if ($act === 'norm_set') {   // Ziel-Lautheit fürs Angleichen (gilt für neue Uploads und „Neu angleichen“)
     $v = (float)str_replace(',', '.', (string)($_POST['norm_target'] ?? '-14'));
     $cfg = wm_config(); $cfg['norm_target'] = max(-24, min(-6, round($v, 1))); wm_save_json(WM_CONFIG, $cfg);
@@ -880,6 +886,17 @@ if ($storyId !== '' && isset($allTr[$storyId])):
 })();
 </script>
 <?php $links = wm_load_json(WM_LINKS); $allT = wm_tracks(); $newl = $_SESSION['newlink'] ?? ''; unset($_SESSION['newlink']); ?>
+<?php $lk = (string)(wm_config()['list_key'] ?? ''); $lu = 'https://' . preg_replace('/[^a-z0-9.\-]/i', '', (string)($_SERVER['HTTP_HOST'] ?? '')) . '/liste.php?k=' . $lk; ?>
+<section id="liste">
+  <h2>Lese-Link für Claude</h2>
+  <p class="hint" style="margin:0 0 8px">Zeigt nur die Trackliste (Titel, Datei, LUFS, Original vorhanden), ändern kann man darüber nichts. Link an Claude geben, danach abschalten oder neu erzeugen.</p>
+  <?php if ($lk !== ''): ?><input class="lk" readonly value="<?= h($lu) ?>" style="max-width:520px;color:#8c8" onclick="this.select()"><?php endif; ?>
+  <form method="post" class="inline">
+    <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>">
+    <button name="action" value="listkey_make"><?= $lk !== '' ? 'Neu erzeugen' : 'Lese-Link erzeugen' ?></button>
+    <?php if ($lk !== ''): ?><button name="action" value="listkey_off" class="del">Abschalten</button><?php endif; ?>
+  </form>
+</section>
 <section id="links">
   <h2>Verschickte Links</h2>
   <p class="hint" style="margin:0 0 8px">Wer einen solchen Link öffnet, hört beim ersten Tippen genau diesen Track. Danach läuft alles normal weiter. Neue Links machst du oben in der Liste mit dem Knopf „Link“.</p>

@@ -144,7 +144,7 @@ $icon = wm_brand_url('icon180') ?: wm_frame_url(0); $fav = wm_brand_url('icon32'
   </div>
 </div>
 
-<audio id="audio" preload="none" controlslist="nodownload noplaybackrate" disableremoteplayback></audio>
+<audio id="audio" preload="none" controlslist="nodownload noplaybackrate" x-webkit-airplay="allow"></audio>
 
 <script>
 (() => {
@@ -352,7 +352,7 @@ $icon = wm_brand_url('icon180') ?: wm_frame_url(0); $fav = wm_brand_url('icon32'
       } catch (e) { if (my !== req) return; P.mode = null; }   // Fallback unten
     }
     P.mode = 'el'; P.d = d;
-    audio.src = d.src;
+    audio.src = String(d.src).replace(/^stream\.php\?/, 'air.php?');   // air.php: auch AirPlay/Apple TV und Cast
     const p = audio.play();
     if (p && p.catch) p.catch(() => {});        // falls der Browser Autoplay blockt: Play-Knopf bleibt
   }
