@@ -4,6 +4,7 @@
 // (das Empfangsgerät holt die Datei selbst und hat das Cookie nicht).
 require __DIR__ . '/wm/lib.php';
 wm_init();
+if (is_file(__DIR__ . '/wm/airlog.php')) { require_once __DIR__ . '/wm/airlog.php'; wm_air_log_start(); }   // Fehlersuche AirPlay
 
 $parts = explode('.', (string)($_GET['t'] ?? ''));
 $id = null;
