@@ -202,6 +202,29 @@ if (($_POST['action'] ?? '') === 'chunk') {
     $isMp3 = substr($head, 0, 3) === 'ID3' || (strlen($head) > 1 && ord($head[0]) === 0xFF && (ord($head[1]) & 0xE0) === 0xE0);
     if ($title === '') { @unlink($part); $out(['ok' => false, 'error' => 'Titel fehlt.']); }
     if ($size < 1024 || !$isMp3) { @unlink($part); $out(['ok' => false, 'error' => 'Keine gültige MP3 angekommen (' . fmt_bytes($size) . ').']); }
+    $rep = (string)($_POST['replace'] ?? '');
+    if ($rep !== '') {   // Neu angleichen: nur die Hör-Fassung austauschen, Titel, Logo, Edition und Original bleiben
+        $tr0 = wm_tracks();
+        if (!isset($tr0[$rep])) { @unlink($part); $out(['ok' => false, 'error' => 'Track gibt es nicht mehr.']); }
+        $e0 = (string)($tr0[$rep]['edition'] ?? '');
+        if ($e0 !== '' && ((wm_editions()[$e0]['status'] ?? '') === 'published')) { @unlink($part); $out(['ok' => false, 'error' => 'Versiegelt (veröffentlichte Edition), bleibt unverändert.']); }
+        $nf = $rep . '_' . bin2hex(random_bytes(8)) . '.mp3';
+        if (!rename($part, WM_AUDIO . '/' . $nf)) { @unlink($part); $out(['ok' => false, 'error' => 'Datei konnte nicht abgelegt werden.']); }
+        @chmod(WM_AUDIO . '/' . $nf, 0640);
+        $old = '';
+        wm_locked(function () use ($rep, $nf, &$old) {
+            $tr = wm_tracks(); if (!isset($tr[$rep])) { $old = $nf; return; }
+            $old = (string)($tr[$rep]['file'] ?? '');
+            $tr[$rep]['file'] = $nf;
+            $smp = (int)($_POST['samples'] ?? 0); if ($smp > 0) $tr[$rep]['samples'] = $smp;
+            if (isset($_POST['lufs']) && is_numeric($_POST['lufs'])) { $tr[$rep]['lufs'] = round((float)$_POST['lufs'], 1); $tr[$rep]['gain'] = round((float)($_POST['gain'] ?? 0), 1); }
+            if (isset($_POST['target']) && is_numeric($_POST['target'])) $tr[$rep]['norm'] = round((float)$_POST['target'], 1);
+            $tr[$rep]['renorm'] = date('Y-m-d H:i');
+            wm_save_json(WM_TRACKS, $tr);
+        });
+        if ($old !== '' && $old !== $nf) @unlink(WM_AUDIO . '/' . basename($old));
+        $out(['ok' => true, 'done' => true, 'id' => $rep]);
+    }
     $edition = (string)($_POST['edition'] ?? '');
     if ($edition !== '' && ((wm_editions()[$edition]['status'] ?? '') !== 'draft')) {
         @unlink($part); $out(['ok' => false, 'error' => 'Diese Edition ist schon veröffentlicht und versiegelt.']);
@@ -233,6 +256,11 @@ $act = $csrf_ok ? (string)($_POST['action'] ?? '') : '';
 wm_visitor();   // Abspiel-Kennung vor jeder Ausgabe setzen (für Story-Studio)
 if (!wm_is_artist()) wm_mark_artist();   // dieses Gerät als „Künstler“ merken
 
+if ($act === 'norm_set') {   // Ziel-Lautheit fürs Angleichen (gilt für neue Uploads und „Neu angleichen“)
+    $v = (float)str_replace(',', '.', (string)($_POST['norm_target'] ?? '-14'));
+    $cfg = wm_config(); $cfg['norm_target'] = max(-24, min(-6, round($v, 1))); wm_save_json(WM_CONFIG, $cfg);
+    $msg = 'Ziel-Lautheit: ' . number_format($cfg['norm_target'], 1, ',', '') . ' LUFS. Gilt für neue Uploads und „Neu angleichen“.';
+}
 if ($act === 'test_toggle') {
     $cfg = wm_config();
     $cfg['test_mode'] = empty($cfg['test_mode']);
@@ -466,7 +494,7 @@ if ($storyId !== '' && isset($allTr[$storyId])):
 <?php endif; ?>
 <?php if ($err) echo '<p class="err">' . h($err) . '</p>'; ?>
 
-<?php $tm = !empty(wm_config()['test_mode']); $EDS = wm_editions_on(); ?>
+<?php $tm = !empty(wm_config()['test_mode']); $EDS = wm_editions_on(); $NT = (float)(wm_config()['norm_target'] ?? -14); ?>
 <?php $use = 0; foreach ([WM_AUDIO, WM_ORIG] as $dd) foreach (glob($dd . '/*') ?: [] as $ff) $use += (int)@filesize($ff); $free = @disk_free_space(WM_DATA); ?>
 <p class="hint" style="margin:0 0 6px">Seite: wrongmoon.<?= h(WM_SITE) ?> · Editionen <?= $EDS ? 'an' : 'aus' ?> · Musik belegt <?= fmt_bytes($use) ?><?= $free !== false ? ' · frei laut Server ' . fmt_bytes((int)$free) : '' ?></p>
 <?php if ($EDS): ?>
@@ -534,7 +562,7 @@ if ($storyId !== '' && isset($allTr[$storyId])):
       </select>
     </label>
     <label>Audiodatei (MP3, WAV, AIF, FLAC, M4A …)<input type="file" id="u-file" accept="audio/*,.mp3,.wav,.aif,.aiff,.aifc,.flac,.m4a,.aac,.alac,.caf,.ogg,.oga,.opus,.webm" required></label>
-    <label style="display:flex;gap:8px;align-items:center;font-weight:normal"><input type="checkbox" id="u-norm" checked style="width:auto"> Lautheit angleichen (−14 LUFS, Spitzen bleiben unter −1 dB, das unveränderte Original wird zusätzlich archiviert)</label>
+    <label style="display:flex;gap:8px;align-items:center;font-weight:normal"><input type="checkbox" id="u-norm" checked style="width:auto"> Lautheit angleichen (<?= h(number_format($NT, 1, ',', '')) ?> LUFS, Spitzen bleiben unter −1 dB, das unveränderte Original wird zusätzlich archiviert)</label>
     <button id="u-btn">Hochladen</button>
     <div id="u-status" class="hint" style="margin:10px 0 0"></div>
     <div id="u-bar"><div id="u-fill"></div></div>
@@ -543,12 +571,22 @@ if ($storyId !== '' && isset($allTr[$storyId])):
 
 <section>
   <h2><?= count($tracks) ?> Stück<?= count($tracks) === 1 ? '' : 'e' ?></h2>
+  <div class="rn-box">
+    <form method="post" class="inline">
+      <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>">
+      <input type="hidden" name="action" value="norm_set">
+      Ziel-Lautheit <input name="norm_target" value="<?= h(number_format($NT, 1, ',', '')) ?>" style="width:70px;display:inline-block;margin:0 4px"> LUFS <button>Speichern</button>
+    </form>
+    <button type="button" id="rn-all">Alle aus den Originalen neu angleichen</button>
+    <span id="rn-status" class="hint"></span>
+  </div>
   <table>
     <tr><th></th><th>Titel</th><th>Originaldatei</th><?php if ($EDS): ?><th>Fassung</th><th>Edition</th><?php endif; ?><th>Größe</th><th>Hochgeladen</th><th></th></tr>
     <?php foreach ($tracks as $logo => $t): ?>
     <tr>
       <?php $isSealed = $sealed($t); ?>
-      <td><button type="button" class="pl" data-src="?listen=<?= h(rawurlencode((string)$logo)) ?>&k=<?= h(hash_hmac('sha256', 'listen', $_SESSION['csrf'])) ?>" title="Anhören">▶</button></td>
+      <?php $hasO = !empty($t['orig_file']) && is_file(WM_ORIG . '/' . basename($t['orig_file'])); $oUrl = $hasO ? '?orig=' . rawurlencode((string)$logo) . '&k=' . hash_hmac('sha256', 'orig', $_SESSION['csrf']) : ''; ?>
+      <td><button type="button" class="pl"<?php if ($hasO): ?> data-orig="<?= h($oUrl) ?>" data-oext="<?= h(strtolower(pathinfo((string)$t['orig_file'], PATHINFO_EXTENSION))) ?>"<?php endif; ?> data-src="?listen=<?= h(rawurlencode((string)$logo)) ?>&k=<?= h(hash_hmac('sha256', 'listen', $_SESSION['csrf'])) ?>" title="Anhören">▶</button></td>
       <td>
         <?php if ($isSealed): ?><?= h($t['title']) ?><?php else: ?>
         <form method="post" class="inline">
@@ -560,7 +598,7 @@ if ($storyId !== '' && isset($allTr[$storyId])):
         </form>
         <?php endif; ?>
       </td>
-      <td class="orig"><?= isset($t['orig']) ? h($t['orig']) : '<span class="hint">–</span>' ?><?php if (isset($t['lufs'])): ?><br><span class="hint" title="gemessene Lautheit beim Hochladen und Angleichung"><?= h(number_format((float)$t['lufs'], 1, ',', '')) ?> LUFS, <?= ((float)$t['gain'] >= 0 ? '+' : '') . h(number_format((float)$t['gain'], 1, ',', '')) ?> dB</span><?php endif; ?><?php if (!empty($t['orig_file'])): ?><br><a href="?orig=<?= h(rawurlencode((string)$logo)) ?>&k=<?= h(hash_hmac('sha256', 'orig', $_SESSION['csrf'])) ?>">Original herunterladen</a> <span class="hint"><?= fmt_bytes((int)($t['orig_size'] ?? 0)) ?></span><?php endif; ?></td>
+      <td class="orig"><?= isset($t['orig']) ? h($t['orig']) : '<span class="hint">–</span>' ?><?php if (isset($t['lufs'])): ?><br><span class="hint" title="gemessene Lautheit beim Hochladen und Angleichung"><?= h(number_format((float)$t['lufs'], 1, ',', '')) ?> LUFS, <?= ((float)$t['gain'] >= 0 ? '+' : '') . h(number_format((float)$t['gain'], 1, ',', '')) ?> dB<?= isset($t['norm']) ? ' → ' . h(number_format((float)$t['norm'], 1, ',', '')) . ' LUFS' : '' ?><?= !$hasO ? ' · kein Original' : '' ?></span><?php endif; ?><?php if (!empty($t['orig_file'])): ?><br><a href="?orig=<?= h(rawurlencode((string)$logo)) ?>&k=<?= h(hash_hmac('sha256', 'orig', $_SESSION['csrf'])) ?>">Original herunterladen</a> <span class="hint"><?= fmt_bytes((int)($t['orig_size'] ?? 0)) ?></span><?php endif; ?></td>
       <?php if ($EDS): ?><td><?= h($t['version'] ?? '') ?></td>
       <td><?= h(isset($t['edition']) && $t['edition'] !== '' ? ($editions[$t['edition']]['name'] ?? '?') : '–') ?></td><?php endif; ?>
       <?php $sz = @filesize(WM_AUDIO . '/' . basename($t['file'])); ?>
@@ -573,6 +611,7 @@ if ($storyId !== '' && isset($allTr[$storyId])):
           <input type="hidden" name="id" value="<?= h((string)$logo) ?>">
           <button>Link</button>
         </form>
+        <?php if ($hasO && !$isSealed): ?><button type="button" class="rn" style="margin-bottom:4px" data-id="<?= h((string)$logo) ?>" data-orig="<?= h($oUrl) ?>" data-oext="<?= h(strtolower(pathinfo((string)$t['orig_file'], PATHINFO_EXTENSION))) ?>" data-title="<?= h($t['title']) ?>" title="Aus dem Original mit der eingestellten Ziel-Lautheit neu angleichen">Neu angleichen</button><?php endif; ?>
         <a class="lnkbtn" style="padding:4px 10px;margin-bottom:4px" href="?story=<?= h(rawurlencode((string)$logo)) ?>#story">Story</a>
         <?php if ($isSealed): ?><span class="hint">versiegelt</span><?php else: ?>
         <form method="post" class="inline" onsubmit="return confirm('„<?= h(addslashes($t['title'])) ?>“ endgültig löschen?')">
@@ -587,25 +626,105 @@ if ($storyId !== '' && isset($allTr[$storyId])):
     <?php endforeach; ?>
   </table>
   <audio id="pl-a" preload="none"></audio>
+  <div id="pl-bar" hidden>
+    <div class="pl-top"><button type="button" id="pl-pp">❚❚</button><span id="pl-ti"></span><span id="pl-tm">0:00 / 0:00</span><button type="button" id="pl-ab" hidden title="An derselben Stelle zwischen Hör-Fassung (MP3, angeglichen) und Original umschalten">A · MP3</button><button type="button" id="pl-x" title="Schließen">✕</button></div>
+    <canvas id="pl-w"></canvas>
+  </div>
   <script>
-  (() => {   // Abhören: Datei erst laden (Safari spielt sonst teils stumm), dann aus dem Speicher abspielen
+  (() => {   // Abhören: Datei erst laden (Safari spielt sonst teils stumm), dann aus dem Speicher abspielen; Leiste mit Wellenform zum Spulen
     const a = document.getElementById('pl-a'); let cur = null, url = null, seq = 0;
+    const bar = document.getElementById('pl-bar'), cv = document.getElementById('pl-w'), g = cv.getContext('2d');
+    const pp = document.getElementById('pl-pp'), ti = document.getElementById('pl-ti'), tm = document.getElementById('pl-tm');
+    let peaks = null, drag = false, raf = 0;
+    const ab = document.getElementById('pl-ab'); let mode = 'A', urlB = null;
+    const MIME = { wav: 'audio/wav', aif: 'audio/aiff', aiff: 'audio/aiff', aifc: 'audio/aiff', flac: 'audio/flac', m4a: 'audio/mp4', alac: 'audio/mp4', mp3: 'audio/mpeg', ogg: 'audio/ogg', opus: 'audio/ogg', caf: 'audio/x-caf' };
+    const ready = () => new Promise((ok, no) => {
+      const y = () => { off(); ok(); }, n = () => { off(); no(new Error('Dieses Format spielt der Browser nicht ab' + (/aif/.test(cur && cur.dataset.oext || '') ? ' (AIF geht in Safari)' : '') + '.')); };
+      const off = () => { a.removeEventListener('loadedmetadata', y); a.removeEventListener('error', n); };
+      a.addEventListener('loadedmetadata', y); a.addEventListener('error', n);
+    });
+    const abLabel = () => { ab.textContent = mode === 'A' ? 'A · MP3' : 'B · Original'; ab.classList.toggle('on', mode === 'B'); };
+    ab.addEventListener('click', async () => {   // A/B: gleiche Stelle, andere Datei
+      if (!cur || !url || ab.disabled) return;
+      const t = a.currentTime, playing = !a.paused, my = seq, b = cur; ab.disabled = true;
+      try {
+        if (mode === 'A' && !urlB) {
+          ab.textContent = 'lädt Original …';
+          const r = await fetch(b.dataset.orig, { credentials: 'same-origin', cache: 'no-store' });
+          if (!r.ok) throw new Error('Original nicht abrufbar (' + r.status + ')');
+          const bl = await r.blob(); if (my !== seq) return;
+          urlB = URL.createObjectURL(new Blob([bl], { type: MIME[b.dataset.oext] || '' }));
+        }
+        const next = mode === 'A' ? 'B' : 'A', w = ready();
+        a.src = next === 'A' ? url : urlB;
+        try { await w; } catch (e) { if (next === 'B') { a.src = url; await ready().catch(() => {}); a.currentTime = t; if (playing) a.play(); } throw e; }
+        mode = next; a.currentTime = Math.min(t, dur() || t); if (playing) await a.play();
+      } catch (e) { if (my === seq) alert('Umschalten ging nicht: ' + e.message); }
+      finally { if (my === seq) { ab.disabled = false; abLabel(); } }
+    });
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
-    const done = () => { if (cur) cur.textContent = '▶'; cur = null; };
+    const fmt = s => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+    const dur = () => (isFinite(a.duration) && a.duration > 0) ? a.duration : 0;
+    function draw() {
+      const dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+      if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+      g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+      const d = dur(), x = d ? a.currentTime / d * w : 0;
+      if (peaks) {
+        const n = peaks.length, bw = w / n, mid = h / 2;
+        for (let i = 0; i < n; i++) { const px = i * bw, ph = Math.max(1, peaks[i] * (h - 4)); g.fillStyle = px < x ? '#eee' : '#555'; g.fillRect(px, mid - ph / 2, Math.max(1, bw - 1), ph); }
+      } else { g.fillStyle = '#333'; g.fillRect(0, h / 2 - 2, w, 4); g.fillStyle = '#eee'; g.fillRect(0, h / 2 - 2, x, 4); }
+      g.fillStyle = '#fff'; g.fillRect(Math.min(w - 2, x), 0, 2, h);
+      tm.textContent = fmt(a.currentTime) + ' / ' + fmt(d);
+    }
+    const loop = () => { draw(); raf = a.paused ? 0 : requestAnimationFrame(loop); };
+    const kick = () => { if (!raf) raf = requestAnimationFrame(loop); };
+    async function wave(blob, my) {   // Wellenform berechnen, ohne die Wiedergabe zu stören
+      try {
+        const ab = await blob.arrayBuffer();
+        const OC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+        const c = new OC(1, 44100, 44100);
+        const buf = await new Promise((ok, no) => { const p = c.decodeAudioData(ab, ok, no); if (p && p.then) p.then(ok, no); });
+        if (my !== seq) return;
+        const n = Math.max(200, Math.min(1200, Math.floor(cv.clientWidth / 3))), chs = [];
+        for (let k = 0; k < buf.numberOfChannels; k++) chs.push(buf.getChannelData(k));
+        const len = chs[0].length, step = Math.max(1, Math.floor(len / n)), out = new Float32Array(n); let mx = 0;
+        for (let i = 0; i < n; i++) { let m = 0; const e = Math.min(len, (i + 1) * step); for (const ch of chs) for (let j = i * step; j < e; j += 4) { const v = Math.abs(ch[j]); if (v > m) m = v; } out[i] = m; if (m > mx) mx = m; }
+        for (let i = 0; i < n; i++) out[i] = out[i] > 0 ? Math.max(0, 1 + 20 * Math.log10(out[i]) / 48) : 0;   // Höhe in dB (0 dB oben, −48 dB unten), nicht gestreckt: Pegel bleiben vergleichbar
+        peaks = out; draw();
+      } catch (e) {}
+    }
+    function seek(ev) { const d = dur(); if (!d) return; const r = cv.getBoundingClientRect(); a.currentTime = Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)) * d; draw(); }
+    cv.addEventListener('pointerdown', e => { drag = true; try { cv.setPointerCapture(e.pointerId); } catch (_) {} seek(e); });
+    cv.addEventListener('pointermove', e => { if (drag) seek(e); });
+    ['pointerup', 'pointercancel'].forEach(t => cv.addEventListener(t, () => { drag = false; }));
+    const done = () => { if (cur) cur.textContent = '▶'; cur = null; pp.textContent = '▶'; };
+    pp.addEventListener('click', () => { if (!url) return; if (a.paused) { a.play(); } else { a.pause(); } });
+    document.getElementById('pl-x').addEventListener('click', () => { a.pause(); done(); bar.hidden = true; });
+    a.addEventListener('play', () => { if (a.src.startsWith('blob:')) { pp.textContent = '❚❚'; if (cur) cur.textContent = '❚❚'; } kick(); });
+    a.addEventListener('pause', () => { if (a.src.startsWith('blob:')) { pp.textContent = '▶'; if (cur) cur.textContent = '▶'; } draw(); });
+    a.addEventListener('loadedmetadata', draw);
+    a.addEventListener('seeked', draw);
+    window.addEventListener('resize', () => { if (!bar.hidden) draw(); });
     document.querySelectorAll('button.pl').forEach(b => b.addEventListener('click', async () => {
-      if (cur === b && url) { if (a.paused) { a.play(); b.textContent = '❚❚'; } else { a.pause(); b.textContent = '▶'; } return; }
+      if (cur === b && url) { if (a.paused) a.play(); else a.pause(); return; }
       a.pause(); if (cur) cur.textContent = '▶';
       cur = b; const my = ++seq; b.textContent = '…';
+      const row = b.closest('tr'), inp = row && row.querySelector('input[name=title]');
+      ti.textContent = inp ? inp.value : (row && row.children[1] ? row.children[1].textContent.trim() : '');
+      peaks = null; bar.hidden = false; tm.textContent = 'lädt …'; draw();
+      mode = 'A'; if (urlB) { URL.revokeObjectURL(urlB); urlB = null; } ab.hidden = !b.dataset.orig; ab.disabled = false; abLabel();
       a.src = 'js/silence.mp3'; a.play().catch(() => {});   // Ton noch innerhalb des Klicks freigeben
       try {
         const r = await fetch(b.dataset.src, { credentials: 'same-origin', cache: 'no-store' });
         if (!r.ok) throw new Error('Server antwortet ' + r.status + (r.status === 403 ? ' (Seite neu laden)' : ''));
         const blob = await r.blob(); if (my !== seq) return;
         if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(new Blob([blob], { type: 'audio/mpeg' }));
-        a.src = url; await a.play(); b.textContent = '❚❚';
-      } catch (e) { if (my !== seq) return; b.textContent = '▶'; cur = null; url = null; alert('Abspielen ging nicht: ' + e.message); }
+        a.src = url; await a.play();
+        wave(blob, my);
+      } catch (e) { if (my !== seq) return; b.textContent = '▶'; cur = null; url = null; bar.hidden = true; alert('Abspielen ging nicht: ' + e.message); }
     }));
-    a.addEventListener('ended', () => { if (a.src.startsWith('blob:')) done(); });
+    a.addEventListener('ended', () => { if (a.src.startsWith('blob:')) { done(); draw(); } });
   })();
   </script>
 </section>
@@ -618,10 +737,11 @@ if ($storyId !== '' && isset($allTr[$storyId])):
   const KBPS = 320;
   const form = document.getElementById('up'), btn = document.getElementById('u-btn');
   const status = document.getElementById('u-status'), bar = document.getElementById('u-bar'), fill = document.getElementById('u-fill');
-  const say = (t, p) => { status.textContent = t; bar.style.display = p == null ? 'none' : 'block'; if (p != null) fill.style.width = (p * 100).toFixed(1) + '%'; };
+  let sayEl = null;   // zusätzliche Anzeige, z. B. beim Neu-Angleichen
+  const say = (t, p) => { if (sayEl) sayEl.textContent = t + (p != null && !/%/.test(t) ? ' ' + Math.round(p * 100) + ' %' : ''); status.textContent = t; bar.style.display = p == null ? 'none' : 'block'; if (p != null) fill.style.width = (p * 100).toFixed(1) + '%'; };
   const tick = () => new Promise(r => setTimeout(r, 0));
 
-  const NORM_TARGET = -14, NORM_CEIL = -1;
+  const NORM_TARGET = <?= json_encode($NT) ?>, NORM_CEIL = -1;
   async function toMp3(file, norm, isMp3) {
     say('Lese Datei …', 0);
     const buf = await file.arrayBuffer();
@@ -660,14 +780,14 @@ if ($storyId !== '' && isset($allTr[$storyId])):
     return { blob: new Blob(parts, { type: 'audio/mpeg' }), samples: n, info };
   }
 
-  async function send(blob, title, samples, orig, info) {
+  async function send(blob, title, samples, orig, info, replace) {
     const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
     const total = Math.max(1, Math.ceil(blob.size / CHUNK));
     for (let i = 0; i < total; i++) {
       const fd = new FormData();
       fd.append('csrf', CSRF); fd.append('action', 'chunk'); fd.append('upload_id', id);
       fd.append('index', i); fd.append('total', total);
-      if (i === total - 1) { fd.append('title', title); fd.append('orig', orig || ''); fd.append('edition', document.getElementById('u-edition').value); if (samples) fd.append('samples', samples); if (info) { fd.append('lufs', info.lufs.toFixed(2)); fd.append('gain', info.gain.toFixed(2)); } }
+      if (i === total - 1) { if (replace) { fd.append('replace', replace); fd.append('target', NORM_TARGET); } fd.append('title', title); fd.append('orig', orig || ''); fd.append('edition', document.getElementById('u-edition').value); if (samples) fd.append('samples', samples); if (info) { fd.append('lufs', info.lufs.toFixed(2)); fd.append('gain', info.gain.toFixed(2)); } }
       fd.append('blob', blob.slice(i * CHUNK, (i + 1) * CHUNK), 'teil.bin');
       let res;
       for (let attempt = 0; attempt < 3; attempt++) {
@@ -721,6 +841,38 @@ if ($storyId !== '' && isset($allTr[$storyId])):
       status.className = 'err';
       btn.disabled = false;
     }
+  });
+
+  async function renorm(b) {   // Original vom Server holen, neu messen, neu umwandeln, Hör-Fassung ersetzen
+    const r0 = await fetch(b.dataset.orig, { credentials: 'same-origin', cache: 'no-store' });
+    if (!r0.ok) throw new Error('Original nicht abrufbar (' + r0.status + ')');
+    const blob = await r0.blob(), isMp3 = b.dataset.oext === 'mp3';
+    const r = await toMp3(blob, true, isMp3);
+    await send(r.blob, b.dataset.title || 'x', r.samples, '', r.info, b.dataset.id);
+    return r.info;
+  }
+  const rnStatus = document.getElementById('rn-status');
+  document.querySelectorAll('button.rn').forEach(b => b.addEventListener('click', async () => {
+    if (!confirm('„' + b.dataset.title + '“ aus dem Original auf ' + String(NORM_TARGET).replace('.', ',') + ' LUFS neu angleichen?')) return;
+    b.disabled = true; sayEl = b;
+    try { await renorm(b); sayEl = null; location.href = 'admin.php'; }
+    catch (e) { sayEl = null; b.disabled = false; b.textContent = 'Neu angleichen'; alert('Neu angleichen ging nicht: ' + e.message); }
+  }));
+  const all = document.getElementById('rn-all');
+  if (all) all.addEventListener('click', async () => {
+    const list = [...document.querySelectorAll('button.rn')];
+    if (!list.length) { rnStatus.textContent = 'Kein Track mit Original auf dem Server.'; return; }
+    if (!confirm(list.length + ' Tracks aus den Originalen auf ' + String(NORM_TARGET).replace('.', ',') + ' LUFS neu angleichen? Das dauert, Seite offen lassen.')) return;
+    all.disabled = true; const fails = [];
+    for (let i = 0; i < list.length; i++) {
+      const b = list[i], pre = (i + 1) + '/' + list.length + ' „' + b.dataset.title + '“: ';
+      sayEl = { set textContent(t) { rnStatus.textContent = pre + t; } };
+      try { await renorm(b); } catch (e) { fails.push(b.dataset.title + ': ' + e.message); }
+    }
+    sayEl = null;
+    rnStatus.textContent = 'Fertig. ' + (list.length - fails.length) + ' neu angeglichen' + (fails.length ? ', ' + fails.length + ' nicht: ' + fails.join(' · ') : '.');
+    all.disabled = false;
+    if (!fails.length) setTimeout(() => location.href = 'admin.php', 1500);
   });
 })();
 </script>
@@ -821,6 +973,17 @@ function page_head(string $title): void { ?>
   button.on{background:#8c8}
   td.orig{font-size:12px;color:#aaa;word-break:break-all;max-width:200px}
   button.pl{padding:4px 10px;min-width:38px}
+  .rn-box{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:0 0 12px}
+  button.rn{padding:4px 10px}
+  #pl-bar{position:fixed;left:0;right:0;bottom:0;background:#181818;border-top:1px solid #333;padding:10px 24px calc(12px + env(safe-area-inset-bottom));z-index:50}
+  #pl-bar[hidden]{display:none}
+  .pl-top{display:flex;gap:12px;align-items:center;max-width:900px;margin-bottom:6px}
+  #pl-ti{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #pl-tm{font-variant-numeric:tabular-nums;color:#aaa;font-size:13px}
+  #pl-pp,#pl-x,#pl-ab{padding:4px 10px;min-width:38px}
+  #pl-ab.on{background:#8c8}
+  #pl-w{display:block;width:100%;max-width:900px;height:64px;cursor:pointer;touch-action:none}
+  body{padding-bottom:140px}
   .lnkbtn{display:inline-block;padding:8px 16px;background:#eee;color:#111;text-decoration:none}
   .ok{color:#8c8}.err{color:#e77}.hint{color:#666;font-size:12px;margin-left:10px}
 </style></head><body>
