@@ -57,10 +57,6 @@ $icon = wm_brand_url('icon180') ?: wm_frame_url(0); $fav = wm_brand_url('icon32'
   #panel.has-track{pointer-events:auto}
   #share{background:none;border:0;color:#bbb;font-size:18px;cursor:pointer;padding:4px 6px;text-shadow:0 0 8px #000}
   #share:hover{color:#fff}
-  #air{display:none;background:none;border:0;color:#bbb;cursor:pointer;padding:4px 6px;line-height:0}
-  #air.on{display:inline-block}
-  #air:hover{color:#fff}
-  #air svg{width:20px;height:20px;filter:drop-shadow(0 0 6px #000)}
   #shared{font-size:11px;color:#bbb;letter-spacing:.15em;text-transform:uppercase;min-height:14px}
   #title{font-size:15px;letter-spacing:.18em;text-transform:uppercase;text-shadow:0 0 12px #000}
   #note{font-size:12px;letter-spacing:.25em;text-transform:uppercase;color:#bbb;text-shadow:0 0 12px #000}
@@ -126,7 +122,6 @@ $icon = wm_brand_url('icon180') ?: wm_frame_url(0); $fav = wm_brand_url('icon32'
     <button id="play" aria-label="Abspielen">▶</button>
     <div id="bar"><div id="fill"></div></div>
     <div id="time">0:00</div>
-    <button id="air" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 17H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-2"/><path d="M12 14l5 6H7z" fill="currentColor" stroke="none"/></svg></button>
     <button id="share" type="button">↗</button>
   </div>
 </div>
@@ -531,13 +526,6 @@ $icon = wm_brand_url('icon180') ?: wm_frame_url(0); $fav = wm_brand_url('icon32'
     set('seekto', e => { if (P.dur && e.seekTime != null) P.seek(e.seekTime / P.dur); });
     audio.addEventListener('play', () => { try { navigator.mediaSession.playbackState = 'playing'; } catch (e) {} });
     audio.addEventListener('pause', () => { try { navigator.mediaSession.playbackState = 'paused'; } catch (e) {} });
-  }
-
-  // ---- AirPlay-Knopf im Player (Safari): schickt genau diesen Track an das gewählte Gerät ----
-  if (window.WebKitPlaybackTargetAvailabilityEvent && audio.webkitShowPlaybackTargetPicker) {
-    audio.addEventListener('webkitplaybacktargetavailabilitychanged', e => $('air').classList.toggle('on', e.availability === 'available'));
-    $('air').title = 'AirPlay'; $('air').setAttribute('aria-label', 'AirPlay');
-    $('air').addEventListener('click', e => { e.stopPropagation(); try { audio.webkitShowPlaybackTargetPicker(); } catch (err) {} });
   }
 
   $('share').setAttribute('aria-label', T.share); $('share').title = T.share;

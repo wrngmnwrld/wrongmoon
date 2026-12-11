@@ -4,7 +4,6 @@
 // Die Originaldateien werden nie angefasst.
 declare(strict_types=1);
 require_once __DIR__ . '/lib.php';
-if (is_file(__DIR__ . '/airlog.php')) require_once __DIR__ . '/airlog.php';   // Abruf-Protokoll (wird im Admin mit angezeigt)
 
 function wm_hd_ready(): bool { return is_file(WM_ROOT . '/hd/hd.mp4') && is_file(WM_ROOT . sprintf('/hd/%03d.jpg', WM_FRAMES - 1)); }
 function wm_hd(): bool {
@@ -38,4 +37,4 @@ function wm_hd_section(): void { $on = (wm_config()['hd'] ?? true) !== false; ?>
   </form>
   <?php endif; ?>
 </section>
-<?php if (function_exists('wm_air_section')) wm_air_section(); }
+<?php }
