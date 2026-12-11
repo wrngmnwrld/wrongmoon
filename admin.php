@@ -638,29 +638,32 @@ if ($storyId !== '' && isset($allTr[$storyId])):
     let peaks = null, drag = false, raf = 0;
     const ab = document.getElementById('pl-ab'); let mode = 'A', urlB = null;
     const MIME = { wav: 'audio/wav', aif: 'audio/aiff', aiff: 'audio/aiff', aifc: 'audio/aiff', flac: 'audio/flac', m4a: 'audio/mp4', alac: 'audio/mp4', mp3: 'audio/mpeg', ogg: 'audio/ogg', opus: 'audio/ogg', caf: 'audio/x-caf' };
-    const ready = () => new Promise((ok, no) => {
-      const y = () => { off(); ok(); }, n = () => { off(); no(new Error('Dieses Format spielt der Browser nicht ab' + (/aif/.test(cur && cur.dataset.oext || '') ? ' (AIF geht in Safari)' : '') + '.')); };
-      const off = () => { a.removeEventListener('loadedmetadata', y); a.removeEventListener('error', n); };
-      a.addEventListener('loadedmetadata', y); a.addEventListener('error', n);
-    });
     const abLabel = () => { ab.textContent = mode === 'A' ? 'A · MP3' : 'B · Original'; ab.classList.toggle('on', mode === 'B'); };
+    function swap(to, t, playing) {   // Quelle wechseln, an derselben Stelle weiter (Safari: erst laden, dann springen)
+      mode = to; abLabel();
+      a.preload = 'auto'; a.src = to === 'A' ? url : urlB; a.load();
+      const go = () => { try { a.currentTime = Math.min(t, dur() || t); } catch (e) {} draw(); };
+      if (a.readyState >= 1) go(); else a.addEventListener('loadedmetadata', go, { once: true });
+      if (playing) a.play().catch(err => { if (err && err.name === 'NotAllowedError') { pp.textContent = '▶'; if (cur) cur.textContent = '▶'; ab.textContent = (to === 'A' ? 'A · MP3' : 'B · Original') + ' – ▶ drücken'; } });
+    }
+    a.addEventListener('error', () => {   // Original-Format kann der Browser nicht: zurück zur MP3
+      if (mode !== 'B' || !url) return;
+      const t = a.currentTime; alert('Dieses Original spielt der Browser nicht ab' + (/aif/.test(cur && cur.dataset.oext || '') ? ' (AIF geht nur in Safari)' : '') + '.');
+      swap('A', t, true);
+    });
     ab.addEventListener('click', async () => {   // A/B: gleiche Stelle, andere Datei
       if (!cur || !url || ab.disabled) return;
-      const t = a.currentTime, playing = !a.paused, my = seq, b = cur; ab.disabled = true;
+      if (mode === 'B') { swap('A', a.currentTime, !a.paused); return; }
+      if (urlB) { swap('B', a.currentTime, !a.paused); return; }   // schon geladen: sofort, noch im Klick
+      const my = seq, b = cur; ab.disabled = true; ab.textContent = 'lädt Original …';   // A läuft währenddessen weiter
       try {
-        if (mode === 'A' && !urlB) {
-          ab.textContent = 'lädt Original …';
-          const r = await fetch(b.dataset.orig, { credentials: 'same-origin', cache: 'no-store' });
-          if (!r.ok) throw new Error('Original nicht abrufbar (' + r.status + ')');
-          const bl = await r.blob(); if (my !== seq) return;
-          urlB = URL.createObjectURL(new Blob([bl], { type: MIME[b.dataset.oext] || '' }));
-        }
-        const next = mode === 'A' ? 'B' : 'A', w = ready();
-        a.src = next === 'A' ? url : urlB;
-        try { await w; } catch (e) { if (next === 'B') { a.src = url; await ready().catch(() => {}); a.currentTime = t; if (playing) a.play(); } throw e; }
-        mode = next; a.currentTime = Math.min(t, dur() || t); if (playing) await a.play();
-      } catch (e) { if (my === seq) alert('Umschalten ging nicht: ' + e.message); }
-      finally { if (my === seq) { ab.disabled = false; abLabel(); } }
+        const r = await fetch(b.dataset.orig, { credentials: 'same-origin', cache: 'no-store' });
+        if (!r.ok) throw new Error('Original nicht abrufbar (' + r.status + ')');
+        const bl = await r.blob(); if (my !== seq) return;
+        urlB = URL.createObjectURL(new Blob([bl], { type: MIME[b.dataset.oext] || '' }));
+        swap('B', a.currentTime, !a.paused);
+      } catch (e) { if (my === seq) { abLabel(); alert('Umschalten ging nicht: ' + e.message); } }
+      finally { if (my === seq) ab.disabled = false; }
     });
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
     const fmt = s => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
@@ -701,7 +704,7 @@ if ($storyId !== '' && isset($allTr[$storyId])):
     const done = () => { if (cur) cur.textContent = '▶'; cur = null; pp.textContent = '▶'; };
     pp.addEventListener('click', () => { if (!url) return; if (a.paused) { a.play(); } else { a.pause(); } });
     document.getElementById('pl-x').addEventListener('click', () => { a.pause(); done(); bar.hidden = true; });
-    a.addEventListener('play', () => { if (a.src.startsWith('blob:')) { pp.textContent = '❚❚'; if (cur) cur.textContent = '❚❚'; } kick(); });
+    a.addEventListener('play', () => { if (a.src.startsWith('blob:')) { pp.textContent = '❚❚'; if (cur) cur.textContent = '❚❚'; if (!ab.disabled) abLabel(); } kick(); });
     a.addEventListener('pause', () => { if (a.src.startsWith('blob:')) { pp.textContent = '▶'; if (cur) cur.textContent = '▶'; } draw(); });
     a.addEventListener('loadedmetadata', draw);
     a.addEventListener('seeked', draw);

@@ -1,6 +1,6 @@
 {
  "site": "all",
- "version": "2026-12-11b",
+ "version": "2026-12-11c",
  "files": {
   "js/lufs.js": "c1712d4ef0dc944c762b001a13314b6c3f19601d9e7381160923f48b072d0b90",
   "wm/update.php": "e484c10300e301ea194160fa7d8583d721203d86282aa69c95dcd288c55e92ec",
@@ -11,6 +11,6 @@
   "app.webmanifest": "57bd8b1c2a13c0e34f3e349cb90ce6d0ccd97cbdb5cc5b29715cb35f0d2159ae",
   "index.php": "3ea078c2f7f1af734a5f3cf3dfbf11b8f47b8bc0e5f8a7a057f1bf1b7d70d7e6",
   "wm/hd.php": "49065c785c118bb130d6841a2d2a589889e8c7321f48354c6b0b5c93caa57103",
-  "admin.php": "b7d72872effd396b8d7f08c383bb08a2871a25c8b0a3a2913c5ca106996195ec"
+  "admin.php": "146e63130a860c673b23fe2def49494c62400311f3139c29cae541ba87db73fe"
  }
 }
