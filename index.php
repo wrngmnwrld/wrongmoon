@@ -2,6 +2,7 @@
 require __DIR__ . '/wm/lib.php';
 wm_init();
 require_once __DIR__ . '/wm/brand.php';
+require_once __DIR__ . '/wm/hd.php';
 header('Cache-Control: no-store, max-age=0');   // immer die aktuelle Fassung laden
 // Link-Vorschau (WhatsApp, Instagram, iMessage …): geteilte Links zeigen das Logo des Moments
 $host = preg_replace('/[^a-z0-9.\-]/i', '', (string)($_SERVER['HTTP_HOST'] ?? 'wrongmoon.world'));
@@ -15,9 +16,9 @@ if ($sc !== '') {   // verschickter Track-Link: eigenes Vorschaubild und Titel
     $tt = $lk ? (wm_tracks()[$lk['id']] ?? null) : null;
     if ($lk && empty($lk['revoked']) && $tt) { $ogf = (int)($lk['frame'] ?? 0); $ogTitle = 'WRONG MOON · ' . wm_full_title($tt); }
 }
-$ogImg = $base . sprintf('frames/%03d.png', $ogf); $ogW = 500; $ogH = 500;
+$ogImg = $base . wm_frame_url((int)$ogf); $ogW = $ogH = wm_hd() ? 1000 : 500;
 if ($ogTitle === 'WRONG MOON' && !isset($_GET['f']) && ($bo = wm_brand_url('og')) !== '') { $ogImg = $base . $bo; $ogW = 1200; $ogH = 630; }   // Seite selbst geteilt: Hauptlogo
-$icon = wm_brand_url('icon180') ?: 'frames/000.png'; $fav = wm_brand_url('icon32') ?: 'frames/000.png';
+$icon = wm_brand_url('icon180') ?: wm_frame_url(0); $fav = wm_brand_url('icon32') ?: wm_frame_url(0); $HD = wm_hd();
 ?><!DOCTYPE html>
 <html lang="de">
 <head>
@@ -41,11 +42,13 @@ $icon = wm_brand_url('icon180') ?: 'frames/000.png'; $fav = wm_brand_url('icon32
   html,body{margin:0;padding:0;height:100%;background:#111;overflow:hidden}
   body{cursor:pointer;-webkit-user-select:none;user-select:none;font-family:-apple-system,system-ui,"Helvetica Neue",sans-serif;color:#fff}
   .stage{position:fixed;inset:0;background:#111 no-repeat center center;background-size:cover}
-  #gif{background-image:url('wrongmoon_500x500px.gif')}
+  <?php if ($HD): ?>body.novid #gif<?php else: ?>#gif<?php endif; ?>{background-image:url('wrongmoon_500x500px.gif')}
   #still{display:none}
-  body.stopped #gif{display:none}
+  video.stage{width:100%;height:100%;object-fit:cover;pointer-events:none}
+  body.novid #vid{display:none}
+  body.stopped #gif,body.stopped #vid{display:none}
   body.stopped #still{display:block}
-  @media (max-width:768px){.stage{background-size:contain}}
+  @media (max-width:768px){.stage{background-size:contain}video.stage{object-fit:contain}}
 
   #panel{position:fixed;left:0;right:0;bottom:56px;display:flex;flex-direction:column;align-items:center;gap:14px;
          opacity:0;transition:opacity .4s;pointer-events:none;text-align:center;padding:0 20px}
@@ -107,6 +110,7 @@ $icon = wm_brand_url('icon180') ?: 'frames/000.png'; $fav = wm_brand_url('icon32
 </head>
 <body>
 <div id="gif" class="stage"></div>
+<?php if ($HD): ?><video id="vid" class="stage" src="hd/hd.mp4" poster="hd/000.jpg" autoplay muted loop playsinline disablepictureinpicture disableremoteplayback></video><?php endif; ?>
 <div id="still" class="stage"></div>
 
 <div id="panel">
@@ -154,7 +158,22 @@ $icon = wm_brand_url('icon180') ?: 'frames/000.png'; $fav = wm_brand_url('icon32
   let req = 0, next = null, current = null, curFrame = 0;
 
   const fmt = s => isFinite(s) ? Math.floor(s/60) + ':' + String(Math.floor(s%60)).padStart(2,'0') : '–:––';
-  const frame = n => 'frames/' + String(n).padStart(3,'0') + '.png';
+  const FDIR = <?= json_encode(wm_frame_dir()) ?>;
+  const frame = n => FDIR[0] + String(n).padStart(3,'0') + FDIR[1];
+
+  // HD-Karussell: Video statt GIF. Spielt es nicht (z. B. Stromsparmodus), läuft das Original-GIF.
+  const vid = document.getElementById('vid');
+  if (vid) {
+    let was = null, mo = null;
+    const fallback = () => { if (mo) mo.disconnect(); vid.pause(); vid.removeAttribute('src'); body.classList.add('novid'); };
+    vid.addEventListener('error', fallback);
+    const go = () => {
+      const st = body.classList.contains('stopped'); if (st === was) return; was = st;
+      if (st) vid.pause(); else { const p = vid.play(); if (p) p.catch(fallback); }
+    };
+    mo = new MutationObserver(go); mo.observe(body, { attributes: true, attributeFilter: ['class'] });
+    go();
+  }
   const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
   // ---- Sprache: Deutsch für deutsche Browser, sonst Englisch ----

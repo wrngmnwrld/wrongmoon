@@ -1,8 +1,10 @@
 <?php
 // Updates direkt über die Verwaltung einspielen (statt cPanel)
 // Ein Update-Paket ist eine ZIP mit wm-update.json: { "site": "net|world", "version": "...", "files": { "pfad": "sha256", ... } }
+if (is_file(__DIR__ . '/hd.php')) require_once __DIR__ . '/hd.php';   // HD-Karussell (Umschalter)
 
 function wm_update_endpoint(bool $csrf_ok): void {
+    if (function_exists('wm_hd_endpoint')) wm_hd_endpoint($csrf_ok);
     if ($csrf_ok && ($_POST['action'] ?? '') === 'rollback') wm_rollback((string)($_POST['b'] ?? ''));
     if ($csrf_ok && ($_POST['action'] ?? '') === 'gh_save') wm_gh_save();
     if ($csrf_ok && ($_POST['action'] ?? '') === 'gh_check') { $_SESSION['gh_msg'] = wm_gh_check()['msg']; header('Location: admin.php#gh'); exit; }
@@ -213,7 +215,7 @@ function wm_rollback(string $name): void {
     header('Location: admin.php'); exit;
 }
 
-function wm_update_section(): void { $bks = array_slice(wm_backups(), 0, 6, true); $cfg = wm_config(); $seen = $cfg['gh_seen'] ?? null; $ghm = $_SESSION['gh_msg'] ?? ''; unset($_SESSION['gh_msg']); ?>
+function wm_update_section(): void { $bks = array_slice(wm_backups(), 0, 6, true); $cfg = wm_config(); $seen = $cfg['gh_seen'] ?? null; $ghm = $_SESSION['gh_msg'] ?? ''; unset($_SESSION['gh_msg']); if (function_exists('wm_hd_section')) wm_hd_section(); ?>
 <section id="gh">
   <h2>Updates von GitHub</h2>
   <?php if ($ghm !== ''): ?><p style="margin:0 0 10px;padding:8px 10px;border:1px solid #8c8;border-radius:4px"><?= h($ghm) ?></p><?php endif; ?>
