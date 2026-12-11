@@ -56,6 +56,10 @@ $icon = wm_brand_url('icon180') ?: wm_frame_url(0); $fav = wm_brand_url('icon32'
   #panel.has-track{pointer-events:auto}
   #share{background:none;border:0;color:#bbb;font-size:18px;cursor:pointer;padding:4px 6px;text-shadow:0 0 8px #000}
   #share:hover{color:#fff}
+  #air{display:none;background:none;border:0;color:#bbb;cursor:pointer;padding:4px 6px;line-height:0}
+  #air.on{display:inline-block}
+  #air:hover{color:#fff}
+  #air svg{width:20px;height:20px;filter:drop-shadow(0 0 6px #000)}
   #shared{font-size:11px;color:#bbb;letter-spacing:.15em;text-transform:uppercase;min-height:14px}
   #title{font-size:15px;letter-spacing:.18em;text-transform:uppercase;text-shadow:0 0 12px #000}
   #note{font-size:12px;letter-spacing:.25em;text-transform:uppercase;color:#bbb;text-shadow:0 0 12px #000}
@@ -121,6 +125,7 @@ $icon = wm_brand_url('icon180') ?: wm_frame_url(0); $fav = wm_brand_url('icon32'
     <button id="play" aria-label="Abspielen">▶</button>
     <div id="bar"><div id="fill"></div></div>
     <div id="time">0:00</div>
+    <button id="air" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 17H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-2"/><path d="M12 14l5 6H7z" fill="currentColor" stroke="none"/></svg></button>
     <button id="share" type="button">↗</button>
   </div>
 </div>
@@ -353,6 +358,7 @@ $icon = wm_brand_url('icon180') ?: wm_frame_url(0); $fav = wm_brand_url('icon32'
     }
     P.mode = 'el'; P.d = d;
     audio.src = String(d.src).replace(/^stream\.php\?/, 'air.php?');   // air.php: auch AirPlay/Apple TV und Cast
+    nowPlaying(d);
     const p = audio.play();
     if (p && p.catch) p.catch(() => {});        // falls der Browser Autoplay blockt: Play-Knopf bleibt
   }
@@ -507,7 +513,31 @@ $icon = wm_brand_url('icon180') ?: wm_frame_url(0); $fav = wm_brand_url('icon32'
   // Stück zu Ende: Logo-Karussell läuft weiter, nächstes Stück erst beim nächsten Klick
   audio.addEventListener('ended', () => { if (body.classList.contains('stopped') && !body.classList.contains('regal')) resume(); });
 
-  // ---- Teilen: Link mit dem Logo dieses Moments ----
+  // ---- Laufende Wiedergabe beim Gerät anmelden (Kontrollzentrum, Sperrbildschirm, AirPlay) ----
+  const MS = 'mediaSession' in navigator;
+  function nowPlaying(d) {
+    if (!MS) return;
+    try {
+      const art = new URL(frame(d.frame != null ? d.frame : curFrame), location.href).href;
+      navigator.mediaSession.metadata = new MediaMetadata({ title: d.title || 'WRONG MOON', artist: 'WRONG MOON', album: location.hostname,
+        artwork: [{ src: art, sizes: FDIR[1] === '.jpg' ? '1000x1000' : '500x500', type: FDIR[1] === '.jpg' ? 'image/jpeg' : 'image/png' }] });
+    } catch (e) {}
+  }
+  if (MS) {
+    const set = (a, f) => { try { navigator.mediaSession.setActionHandler(a, f); } catch (e) {} };
+    set('play', () => P.play()); set('pause', () => P.pause());
+    set('seekto', e => { if (P.dur && e.seekTime != null) P.seek(e.seekTime / P.dur); });
+    audio.addEventListener('play', () => { try { navigator.mediaSession.playbackState = 'playing'; } catch (e) {} });
+    audio.addEventListener('pause', () => { try { navigator.mediaSession.playbackState = 'paused'; } catch (e) {} });
+  }
+
+  // ---- AirPlay-Knopf im Player (Safari): schickt genau diesen Track an das gewählte Gerät ----
+  if (window.WebKitPlaybackTargetAvailabilityEvent && audio.webkitShowPlaybackTargetPicker) {
+    audio.addEventListener('webkitplaybacktargetavailabilitychanged', e => $('air').classList.toggle('on', e.availability === 'available'));
+    $('air').title = 'AirPlay'; $('air').setAttribute('aria-label', 'AirPlay');
+    $('air').addEventListener('click', e => { e.stopPropagation(); try { audio.webkitShowPlaybackTargetPicker(); } catch (err) {} });
+  }
+
   $('share').setAttribute('aria-label', T.share); $('share').title = T.share;
   $('share').addEventListener('click', async e => {
     e.stopPropagation();
