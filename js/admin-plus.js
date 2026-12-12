@@ -51,4 +51,24 @@
       fill.style.width = '100%'; eta.textContent = 'Fertig nach ' + fmt((Date.now() - t0) / 1000) + '.'; t0 = 0; wake(false);
     }
   }).observe(st, { childList: true, characterData: true, subtree: true });
+
+  // 3) Schalter je Track: an = im Zufall auf der Seite, aus = nur gespeichert (per Link weiter hörbar)
+  const TRK = window.WM_TRK;
+  if (TRK) document.querySelectorAll('button.pl[data-src]').forEach(pl => {
+    const m = pl.dataset.src.match(/[?&]listen=([^&]+)/); if (!m) return;
+    const id = decodeURIComponent(m[1]), row = pl.closest('tr');
+    const b = document.createElement('button'); b.type = 'button'; b.style.cssText = 'margin-left:6px;min-width:44px';
+    const show = off => { b.textContent = off ? 'aus' : 'an'; b.title = off ? 'Nur gespeichert: kommt nicht im Zufall, per Link weiter hörbar. Tippen zum Einschalten' : 'Veröffentlicht: kann auf der Seite gezogen werden. Tippen zum Ausschalten'; b.style.opacity = off ? '.6' : '1'; if (row) row.style.opacity = off ? '.45' : ''; };
+    show(!!TRK.off[id]);
+    b.addEventListener('click', async () => {
+      b.disabled = true;
+      try {
+        const fd = new FormData(); fd.append('csrf', TRK.csrf); fd.append('action', 'trk_off'); fd.append('id', id);
+        const r = await (await fetch('admin.php', { method: 'POST', body: fd, credentials: 'same-origin' })).json();
+        if (r.ok) { TRK.off[id] = r.off; show(r.off); } else alert(r.error || 'Ging nicht.');
+      } catch (e) { alert('Ging nicht: ' + e.message); }
+      b.disabled = false;
+    });
+    pl.after(b);
+  });
 })();

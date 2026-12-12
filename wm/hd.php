@@ -19,6 +19,7 @@ function wm_frame_url(int $n): string { [$d, $e] = wm_frame_dir(); return $d . s
 
 /** Umschalter in der Verwaltung (wird aus update.php aufgerufen) */
 function wm_hd_endpoint(bool $csrf_ok): void {
+    if (function_exists('wm_plus_endpoint')) wm_plus_endpoint($csrf_ok);
     if (!$csrf_ok || ($_POST['action'] ?? '') !== 'hd_toggle') return;
     $cfg = wm_config();
     $cfg['hd'] = ($cfg['hd'] ?? true) === false;
