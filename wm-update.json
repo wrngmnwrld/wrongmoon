@@ -1,6 +1,6 @@
 {
  "site": "all",
- "version": "2026-12-12g",
+ "version": "2026-12-12h",
  "files": {
   "js/lufs.js": "c1712d4ef0dc944c762b001a13314b6c3f19601d9e7381160923f48b072d0b90",
   "wm/update.php": "e484c10300e301ea194160fa7d8583d721203d86282aa69c95dcd288c55e92ec",
@@ -21,7 +21,7 @@
   "sitemap.xml": "4d384e5f6a60983e9d87cd519ae460170eb3024f9f26dee2abb4862feb949801",
   "wm/id3.php": "ce177ec2258345c876d37d6d0728172378912036e74edd08ce76d12df8eeadc1",
   "wm/plus.php": "5ba48f38faf28b012cb4e7439e51fec9454941d38b5888d5834bc579a6505351",
-  "js/admin-plus.js": "1653f49f77137fc797a3dd67efdef459d2066348a7e8da4ecd0f04ea4a785d86",
+  "js/admin-plus.js": "95b434a694dcecf7dd101c6cd93bc1c3d001008237bda376044f72ca5424ffb8",
   "wm/lib.php": "ab8a71b563a8085dd56e6ed2fb415aac31b99b3fb2c3018b15d6c6f6660c57fa"
  }
 }

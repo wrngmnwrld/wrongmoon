@@ -57,7 +57,7 @@
   if (TRK) document.querySelectorAll('button.pl[data-src]').forEach(pl => {
     const m = pl.dataset.src.match(/[?&]listen=([^&]+)/); if (!m) return;
     const id = decodeURIComponent(m[1]), row = pl.closest('tr');
-    const b = document.createElement('button'); b.type = 'button'; b.style.cssText = 'margin-left:6px;min-width:44px';
+    const b = document.createElement('button'); b.type = 'button'; b.style.cssText = 'margin:0 6px 4px 0;min-width:44px';
     const show = off => { b.textContent = off ? 'aus' : 'an'; b.title = off ? 'Nur gespeichert: kommt nicht im Zufall, per Link weiter hörbar. Tippen zum Einschalten' : 'Veröffentlicht: kann auf der Seite gezogen werden. Tippen zum Ausschalten'; b.style.opacity = off ? '.6' : '1'; if (row) row.style.opacity = off ? '.45' : ''; };
     show(!!TRK.off[id]);
     b.addEventListener('click', async () => {
@@ -69,6 +69,8 @@
       } catch (e) { alert('Ging nicht: ' + e.message); }
       b.disabled = false;
     });
-    pl.after(b);
+    const cell = row && row.lastElementChild; if (cell && cell !== pl.parentNode) cell.prepend(b); else pl.after(b);
   });
+  // Titelfeld auf schmalen Bildschirmen nicht zusammenquetschen
+  const css = document.createElement('style'); css.textContent = 'td input[name="title"]{min-width:9em}'; document.head.appendChild(css);
 })();
