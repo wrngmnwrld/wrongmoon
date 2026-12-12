@@ -22,6 +22,8 @@ $icon = wm_brand_url('icon180') ?: wm_frame_url(0); $fav = wm_brand_url('icon32'
 // Suchmaschinen: nur wrongmoon.world wird gelistet (wrongmoon.net ist die Testseite), alles anonym unter WRONG MOON
 $DESC = 'heard once. nowhere else.';
 $MAIN = preg_match('/^(www\.)?wrongmoon\.world$/i', $host) === 1;
+// Testseite: Ton immer selbst abspielen und nur den Ton per AirPlay schicken (alte Apple TVs holen die Datei nicht selbst)
+$VIA_WA = preg_match('/^(www\.)?wrongmoon\.net$/i', $host) === 1;
 $ld = ['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => 'WRONG MOON', 'url' => 'https://wrongmoon.world/', 'description' => $DESC,
        'publisher' => ['@type' => 'Organization', 'name' => 'WRONG MOON', 'url' => 'https://wrongmoon.world/', 'logo' => $base . $icon,
                        'sameAs' => ['https://www.instagram.com/wrongmoon.world']]];
@@ -157,7 +159,7 @@ $ld = ['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => 'WRON
   </div>
 </div>
 
-<audio id="audio" preload="none" controlslist="nodownload noplaybackrate" x-webkit-airplay="allow"></audio>
+<audio id="audio" preload="none" controlslist="nodownload noplaybackrate" x-webkit-airplay="<?= $VIA_WA ? 'deny' : 'allow' ?>"<?= $VIA_WA ? ' disableremoteplayback' : '' ?>></audio>
 
 <script>
 (() => {
@@ -217,6 +219,16 @@ $ld = ['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => 'WRON
     if (elUnlocked) return; elUnlocked = true;
     try { audio.src = 'js/silence.mp3'; const p = audio.play(); if (p && p.catch) p.catch(() => {}); audio.pause(); } catch (e) {}
   }
+
+  // AirPlay wie die Apps: das Gerät spielt den Ton selbst und schickt nur den Ton (nicht die Adresse) ans AirPlay-Gerät
+  const VIA_WA = <?= $VIA_WA ? 'true' : 'false' ?>;
+  let waSrc = null;
+  function routeWA() {
+    if (!VIA_WA || waSrc) return;
+    const c = ensureCtx(); if (!c) return;
+    try { audio.disableRemotePlayback = true; waSrc = c.createMediaElementSource(audio); waSrc.connect(c.destination); } catch (e) {}
+  }
+  if (VIA_WA) audio.addEventListener('play', () => { if (ctx && ctx.state !== 'running') { try { ctx.resume(); } catch (e) {} } });
 
   // ---- kleiner Speicher im Browser (Schlüssel + Hingabe) ----
   const store = {
@@ -401,6 +413,7 @@ $ld = ['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => 'WRON
 
   function stop() {
     const my = ++req;
+    routeWA();
     unlockEl();
     reset();
     if (shareCode) {
@@ -440,7 +453,7 @@ $ld = ['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => 'WRON
   document.addEventListener('contextmenu', e => e.preventDefault());
   $('ap-ok').addEventListener('click', () => { body.classList.remove('apparition'); const m = $('mark'); m.classList.remove('new'); void m.offsetWidth; if (body.classList.contains('owner')) m.classList.add('new'); });
 
-  play.addEventListener('click', () => P.paused ? P.play() : P.pause());
+  play.addEventListener('click', () => { routeWA(); P.paused ? P.play() : P.pause(); });
   ['play', 'pause', 'timeupdate', 'loadedmetadata'].forEach(ev => audio.addEventListener(ev, () => { if (P.mode === 'el') ui(); }));
   bar.addEventListener('click', e => {
     if (!P.dur) return;
