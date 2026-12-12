@@ -185,13 +185,13 @@ $icon = wm_brand_url('icon180') ?: wm_frame_url(0); $fav = wm_brand_url('icon32'
     shelf: 'Regal', empty: 'Noch leer. Der falsche Mond erscheint, wenn man ihn nicht erwartet.', give: 'Weitergeben',
     giveText: n => `Wer diesen Link öffnet, bekommt Exemplar ${n}. Bei dir verschwindet es dann.`,
     copyLink: 'Link kopieren', copied: 'Kopiert', offline: 'Keine Verbindung.', gone: 'Dieses Exemplar wurde schon weitergegeben.',
-    share: 'Teilen', shareText: 'Ich habe einen falschen Mond gesehen.', linkCopied: 'Link kopiert'
+    share: 'Teilen', linkCopied: 'Link kopiert'
   } : {
     appear: 'Apparition', test: 'Apparition · Test', yours: 'is yours now.', accept: 'Accept', copy: 'Copy',
     shelf: 'Shelf', empty: 'Still empty. The wrong moon appears when you least expect it.', give: 'Pass on',
     giveText: n => `Whoever opens this link gets copy ${n}. It will disappear from yours.`,
     copyLink: 'Copy link', copied: 'Copied', offline: 'No connection.', gone: 'This copy has already been passed on.',
-    share: 'Share', shareText: 'I saw a wrong moon.', linkCopied: 'Link copied'
+    share: 'Share', linkCopied: 'Link copied'
   };
   document.documentElement.lang = DE ? 'de' : 'en';
   $('ap-h').textContent = T.appear; $('ap-yours').textContent = T.yours; $('ap-ok').textContent = T.accept;
@@ -356,6 +356,7 @@ $icon = wm_brand_url('icon180') ?: wm_frame_url(0); $fav = wm_brand_url('icon32'
     P.mode = 'el'; P.d = d;
     audio.src = String(d.src).replace(/^stream\.php\?/, 'air.php?');   // air.php: auch AirPlay/Apple TV und Cast
     nowPlaying(d);
+    prepShare(d.id);
     const p = audio.play();
     if (p && p.catch) p.catch(() => {});        // falls der Browser Autoplay blockt: Play-Knopf bleibt
   }
@@ -528,13 +529,24 @@ $icon = wm_brand_url('icon180') ?: wm_frame_url(0); $fav = wm_brand_url('icon32'
     audio.addEventListener('pause', () => { try { navigator.mediaSession.playbackState = 'paused'; } catch (e) {} });
   }
 
+  // ---- Teilen: Link zu genau diesem Track (wie die Story-Links), nur der Link ohne Text ----
+  let shareFor = null, shareUrl = '';
+  async function getShare(id) {
+    try {
+      const j = await (await fetch('share.php?id=' + encodeURIComponent(id), { cache: 'no-store' })).json();
+      return j.ok ? location.origin + '/?s=' + j.code + '&k=teilen' : '';
+    } catch (e) { return ''; }
+  }
+  function prepShare(id) { if (!id || id === shareFor) return; shareFor = id; shareUrl = ''; getShare(id).then(u => { if (shareFor === id) shareUrl = u; }); }
   $('share').setAttribute('aria-label', T.share); $('share').title = T.share;
   $('share').addEventListener('click', async e => {
     e.stopPropagation();
-    const url = location.origin + '/?f=' + curFrame + '&k=teilen';
+    let url = current && current === shareFor ? shareUrl : '';
+    if (!url && current) url = await getShare(current);
+    if (!url) url = location.origin + '/';
     try {
-      if (navigator.share) { await navigator.share({ title: 'WRONG MOON', text: T.shareText, url }); return; }
-      await navigator.clipboard.writeText(T.shareText + ' ' + url);
+      if (navigator.share) { await navigator.share({ url }); return; }
+      await navigator.clipboard.writeText(url);
       $('shared').textContent = T.linkCopied; setTimeout(() => $('shared').textContent = '', 2500);
     } catch (err) {}
   });
