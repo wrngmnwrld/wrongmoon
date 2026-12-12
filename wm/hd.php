@@ -6,6 +6,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/lib.php';
 if (is_file(__DIR__ . '/story.php')) require_once __DIR__ . '/story.php';   // Story-Studio fürs iPhone (wird im Admin mit geladen)
 if (is_file(__DIR__ . '/id3.php')) require_once __DIR__ . '/id3.php';       // Signatur in den MP3s (läuft beim Öffnen des Admins)
+if (is_file(__DIR__ . '/plus.php')) require_once __DIR__ . '/plus.php';     // Fortschritt beim Neu-Angleichen, Server-Prüfung
 
 function wm_hd_ready(): bool { return is_file(WM_ROOT . '/hd/hd.mp4') && is_file(WM_ROOT . sprintf('/hd/%03d.jpg', WM_FRAMES - 1)); }
 function wm_hd(): bool {
@@ -39,4 +40,4 @@ function wm_hd_section(): void { $on = (wm_config()['hd'] ?? true) !== false; ?>
   </form>
   <?php endif; ?>
 </section>
-<?php if (function_exists('wm_story_assets')) wm_story_assets(); if (function_exists('wm_id3_sweep')) { try { wm_id3_sweep(); } catch (Throwable $e) {} } }
+<?php if (function_exists('wm_story_assets')) wm_story_assets(); if (function_exists('wm_plus_section')) wm_plus_section(); if (function_exists('wm_id3_sweep')) { try { wm_id3_sweep(); } catch (Throwable $e) {} } }
