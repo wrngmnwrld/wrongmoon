@@ -123,7 +123,7 @@ $ld = ['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => 'WRON
 <body>
 <h1 class="sr">WRONG MOON</h1>
 <div id="gif" class="stage"></div>
-<?php if ($HD): ?><video id="vid" class="stage" src="hd/hd.mp4" autoplay muted loop playsinline disablepictureinpicture disableremoteplayback></video><?php endif; ?>
+<?php if ($HD): ?><video id="vid" class="stage" src="hd/hd.mp4" autoplay muted loop playsinline disablepictureinpicture disableremoteplayback x-webkit-airplay="deny"></video><?php endif; ?>
 <div id="still" class="stage"></div>
 
 <div id="panel">
@@ -181,6 +181,8 @@ $ld = ['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => 'WRON
     const fallback = () => { if (mo) mo.disconnect(); vid.pause(); vid.removeAttribute('src'); body.classList.add('novid'); };
     vid.addEventListener('error', fallback);
     vid.addEventListener('playing', () => body.classList.add('vidok'));
+    // AirPlay: das Karussell-Video nie ans Apple TV schicken (dort Fehler) – dann lieber das GIF zeigen
+    vid.addEventListener('webkitcurrentplaybacktargetiswirelesschanged', () => { if (vid.webkitCurrentPlaybackTargetIsWireless) fallback(); });
     const go = () => {
       const st = body.classList.contains('stopped'); if (st === was) return; was = st;
       if (st) vid.pause(); else { const p = vid.play(); if (p) p.catch(fallback); }
