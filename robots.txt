@@ -1,0 +1,6 @@
+User-agent: *
+Disallow: /admin.php
+Disallow: /app.php
+Disallow: /liste.php
+
+Sitemap: https://wrongmoon.world/sitemap.xml

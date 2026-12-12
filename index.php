@@ -19,17 +19,26 @@ if ($sc !== '') {   // verschickter Track-Link: eigenes Vorschaubild und Titel
 $ogImg = $base . wm_frame_url((int)$ogf); $ogW = $ogH = wm_hd() ? 1000 : 500;
 if ($ogTitle === 'WRONG MOON' && !isset($_GET['f']) && ($bo = wm_brand_url('og')) !== '') { $ogImg = $base . $bo; $ogW = 1200; $ogH = 630; }   // Seite selbst geteilt: Hauptlogo
 $icon = wm_brand_url('icon180') ?: wm_frame_url(0); $fav = wm_brand_url('icon32') ?: wm_frame_url(0); $HD = wm_hd();
+// Suchmaschinen: nur wrongmoon.world wird gelistet (wrongmoon.net ist die Testseite), alles anonym unter WRONG MOON
+$DESC = 'heard once. nowhere else.';
+$MAIN = preg_match('/^(www\.)?wrongmoon\.world$/i', $host) === 1;
+$ld = ['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => 'WRONG MOON', 'url' => 'https://wrongmoon.world/', 'description' => $DESC,
+       'publisher' => ['@type' => 'Organization', 'name' => 'WRONG MOON', 'url' => 'https://wrongmoon.world/', 'logo' => $base . $icon,
+                       'sameAs' => ['https://www.instagram.com/wrongmoon.world']]];
 ?><!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Wrong Moon</title>
-<meta name="description" content="Wrong Moon. Musik, die es nur hier zu hören gibt.">
+<title>WRONG MOON</title>
+<meta name="description" content="<?= h($DESC) ?>">
+<link rel="canonical" href="https://wrongmoon.world/">
+<?php if (!$MAIN): ?><meta name="robots" content="noindex"><?php endif; ?>
+<script type="application/ld+json"><?= json_encode($ld, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?></script>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="WRONG MOON">
 <meta property="og:title" content="<?= h($ogTitle) ?>">
-<meta property="og:description" content="Musik, die es nur hier zu hören gibt.">
+<meta property="og:description" content="<?= h($DESC) ?>">
 <meta property="og:url" content="<?= h($base) ?>">
 <meta property="og:image" content="<?= h($ogImg) ?>">
 <meta property="og:image:width" content="<?= $ogW ?>">
@@ -107,9 +116,11 @@ $icon = wm_brand_url('icon180') ?: wm_frame_url(0); $fav = wm_brand_url('icon32'
   #regal .msg{font-size:13px;color:#cfc;margin-bottom:24px;letter-spacing:.05em}
   .lnk{background:none;border:1px solid #555;color:#ddd;padding:6px 12px;font:11px inherit;letter-spacing:.15em;text-transform:uppercase;cursor:pointer;margin-top:12px}
   .lnk:hover{border-color:#fff;color:#fff}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 </style>
 </head>
 <body>
+<h1 class="sr">WRONG MOON</h1>
 <div id="gif" class="stage"></div>
 <?php if ($HD): ?><video id="vid" class="stage" src="hd/hd.mp4" autoplay muted loop playsinline disablepictureinpicture disableremoteplayback></video><?php endif; ?>
 <div id="still" class="stage"></div>
