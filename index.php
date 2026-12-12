@@ -33,6 +33,7 @@ $ld = ['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => 'WRON
 <title>WRONG MOON</title>
 <meta name="description" content="<?= h($DESC) ?>">
 <link rel="canonical" href="https://wrongmoon.world/">
+<meta name="google-site-verification" content="Fi2n4VAvW0zsP4z-8S_F-W_7Qg-wdiSp6aZWtQMlVb0">
 <?php if (!$MAIN): ?><meta name="robots" content="noindex"><?php endif; ?>
 <script type="application/ld+json"><?= json_encode($ld, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?></script>
 <meta property="og:type" content="website">
