@@ -1,0 +1,87 @@
+// WRONG MOON · Lo-Fi-8-Bit-Hintergrund im Raster des Logo-Karussells (40 ms pro Bild)
+// Zwei Schichten im Wechsel 2:3, 2:3, 3:4; jeder Takt hat eine eigene Schrittlänge (3, 4, 6, 8 Bilder, ab und zu eine Primzahl).
+// Läuft nur, solange das Karussell läuft; beim Track (Standbild) und im Hintergrund-Tab steht es still.
+(() => {
+  const cv = document.getElementById('fx');
+  if (!cv) return;
+  const x = cv.getContext('2d');
+  const body = document.body;
+  const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const PAL = ['#101010', '#2e2e32', '#6e6e76', '#c8c8ce'];
+  const BG = PAL[0];
+  let W = 80, H = 80;
+  function size() {
+    const a = innerWidth / Math.max(1, innerHeight);
+    if (a >= 1) { W = 96; H = Math.max(24, Math.round(96 / a)); } else { H = 96; W = Math.max(24, Math.round(96 * a)); }
+    cv.width = W; cv.height = H; x.fillStyle = BG; x.fillRect(0, 0, W, H);
+  }
+  size(); addEventListener('resize', size);
+
+  let seed = Math.floor(Math.random() * 1e6) + 1;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const BARS = [
+    { a: [0, 3], b: [0, 2, 4], len: 6 },          // 2 : 3
+    { a: [0, 3], b: [0, 2, 4], len: 6 },          // 2 : 3
+    { a: [0, 4, 8], b: [0, 3, 6, 9], len: 12 }    // 3 : 4
+  ];
+  const EVEN = [3, 4, 6, 8], PRIME = [5, 7, 11, 13];
+  let bar = 0, step = 0, cnt = 0, STEP = 4, prime = false;
+  const pick = () => { prime = rnd() < 0.2; STEP = prime ? PRIME[Math.floor(rnd() * 4)] : EVEN[Math.floor(rnd() * 4)]; };
+  pick();
+
+  const bayer = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+  let flash = 0, slices = [], blocks = [], inv = 0;
+  function hitA() {
+    flash = Math.min(4, STEP);
+    const k = 1 + Math.floor(rnd() * 3);
+    x.fillStyle = BG; x.fillRect(0, 0, W, H);
+    for (let y = 0; y < H; y++) for (let i = 0; i < W; i++) {
+      const v = ((i >> k) + (y >> k) + Math.floor(rnd() * 2)) % 4;
+      if (bayer[y & 3][i & 3] < v * 4) { x.fillStyle = PAL[v]; x.fillRect(i, y, 1, 1); }
+    }
+  }
+  function hitB() {
+    slices = [];
+    for (let i = 0, n = 3 + Math.floor(rnd() * 5); i < n; i++) slices.push({ y: Math.floor(rnd() * H), h: 1 + Math.floor(rnd() * 6), dx: Math.floor((rnd() - 0.5) * 30) });
+    blocks = [];
+    for (let i = 0, n = 2 + Math.floor(rnd() * 4); i < n; i++) {
+      const s = 4 * (1 + Math.floor(rnd() * 4));
+      blocks.push({ x: Math.floor(rnd() * W / 4) * 4, y: Math.floor(rnd() * H / 4) * 4, w: s, h: s * (1 + Math.floor(rnd() * 2)), c: 1 + Math.floor(rnd() * 3), life: Math.min(STEP, 3 + Math.floor(rnd() * 4)) });
+    }
+  }
+  function crash() {
+    inv = prime ? 4 : 3;
+    for (let i = 0, n = prime ? 70 : 40; i < n; i++) {
+      x.fillStyle = PAL[Math.floor(rnd() * 4)];
+      x.fillRect(Math.floor(rnd() * W / 2) * 2, Math.floor(rnd() * H), Math.floor(rnd() * 24), 1 + Math.floor(rnd() * 3));
+    }
+  }
+  function tick() {
+    const B = BARS[bar];
+    if (cnt === 0) {
+      const a = B.a.includes(step), b = B.b.includes(step);
+      if (a && b) { hitA(); hitB(); crash(); } else if (a) hitA(); else if (b) hitB();
+    }
+    if (++cnt >= STEP) { cnt = 0; if (++step >= B.len) { step = 0; bar = (bar + 1) % BARS.length; pick(); } }
+    if (flash > 0 && --flash === 0) { x.fillStyle = BG; x.fillRect(0, 0, W, H); }
+    for (const s of slices) { const d = x.getImageData(0, s.y, W, s.h); x.putImageData(d, s.dx, s.y); s.dx = Math.round(s.dx * 0.5); }
+    slices = slices.filter(s => s.dx !== 0);
+    for (const b of blocks) { x.fillStyle = PAL[b.life % 2 ? b.c : 0]; x.fillRect(b.x, b.y, b.w, b.h); b.life--; }
+    blocks = blocks.filter(b => b.life > 0);
+    if (inv > 0) {
+      const d = x.getImageData(0, 0, W, H), p = d.data;
+      for (let i = 0; i < p.length; i += 4) { p[i] = 255 - p[i]; p[i + 1] = 255 - p[i + 1]; p[i + 2] = 255 - p[i + 2]; }
+      x.putImageData(d, 0, 0); inv--;
+    }
+  }
+
+  let acc = 0, last = performance.now();
+  const active = () => !RM && !document.hidden && !body.classList.contains('stopped');
+  function loop(now) {
+    acc += now - last; last = now;
+    if (active()) { let g = 0; while (acc >= 40 && g < 4) { tick(); acc -= 40; g++; } if (acc > 200) acc = 0; } else acc = 0;
+    requestAnimationFrame(loop);
+  }
+  if (RM) for (let i = 0; i < 13; i++) tick();   // weniger Bewegung gewünscht: ein Standbild
+  requestAnimationFrame(loop);
+})();
