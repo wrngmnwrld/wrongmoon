@@ -36,10 +36,11 @@ function wm_bpm_endpoint(bool $csrf_ok): void {
     $id = (string)($_POST['id'] ?? ''); $src = (string)($_POST['src'] ?? '');
     $bpm = max(0.0, min(300.0, (float)str_replace(',', '.', (string)($_POST['bpm'] ?? '0'))));
     $b0 = max(0.0, min(60.0, (float)($_POST['beat0'] ?? '0')));
-    $ok = wm_locked(function () use ($id, $src, $bpm, $b0) {
+    $st = max(0.0, min(600.0, (float)($_POST['start'] ?? '0')));   // wo die Musik wirklich anfängt (Stille davor)
+    $ok = wm_locked(function () use ($id, $src, $bpm, $b0, $st) {
         $tr = wm_tracks(); if (!isset($tr[$id])) return false;
-        if ($src === '') unset($tr[$id]['bpm'], $tr[$id]['beat0'], $tr[$id]['bpm_src']);
-        else { $tr[$id]['bpm'] = round($bpm, 2); $tr[$id]['beat0'] = round($b0, 3); $tr[$id]['bpm_src'] = $src === 'hand' ? 'hand' : 'auto'; }
+        if ($src === '') unset($tr[$id]['bpm'], $tr[$id]['beat0'], $tr[$id]['bpm_src'], $tr[$id]['start']);
+        else { $tr[$id]['bpm'] = round($bpm, 2); $tr[$id]['beat0'] = round($b0, 3); $tr[$id]['bpm_src'] = $src === 'hand' ? 'hand' : 'auto'; $tr[$id]['start'] = round($st, 2); }
         wm_save_json(WM_TRACKS, $tr); return true;
     });
     echo json_encode($ok ? ['ok' => true] : ['ok' => false, 'error' => 'Track gibt es nicht.']); exit;
@@ -50,7 +51,7 @@ function wm_plus_section(): void {
     $off = []; $bpm = [];
     foreach (wm_tracks() as $id => $t) {
         $off[(string)$id] = !empty($t['off']);
-        if (isset($t['bpm_src'])) $bpm[(string)$id] = [(float)($t['bpm'] ?? 0), (float)($t['beat0'] ?? 0), (string)$t['bpm_src']];
+        if (isset($t['bpm_src'])) $bpm[(string)$id] = [(float)($t['bpm'] ?? 0), (float)($t['beat0'] ?? 0), (string)$t['bpm_src'], isset($t['start']) ? (float)$t['start'] : null];
     }
     echo '<script>window.WM_TRK = ' . json_encode(['off' => $off, 'bpm' => (object)$bpm, 'csrf' => $_SESSION['csrf'] ?? ''], JSON_HEX_TAG) . ';</script>' . "\n";
     if (is_file(WM_ROOT . '/js/admin-plus.js')) echo '<script src="js/admin-plus.js?v=' . filemtime(WM_ROOT . '/js/admin-plus.js') . '"></script>' . "\n"; ?>

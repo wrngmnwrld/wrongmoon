@@ -3,8 +3,8 @@
 // Modus „carousel“ (wrongmoon.net): läuft mit dem Karussell im 40-ms-Raster, Schrittlängen 3, 4, 6, 8 Bilder, ab und zu eine Primzahl.
 // Modus „click“ (wrongmoon.world): Karussell bleibt ruhig; erst wenn ein Track läuft, glitcht es hinter dem Standbild,
 //   im Tempo des Tracks (BPM aus dem Admin, window.WM_BPM). Ohne Tempo: eigener Rhythmus wie oben. Pause = steht still.
-//   Nicht durchgehend: erst Ruhe (ab 140 BPM 5 s, ab 110 BPM 10 s, sonst 15 s), dann Blitze von 2, 3 oder 5 s
-//   mit Pausen von 5, 7, 11 oder 13 s, auf den Schlag gesetzt.
+//   Nicht durchgehend: erster Blitz 2 oder 3 s nach Musikstart (im Admin gemessen, Stille davor zählt nicht), 2 oder 3 s lang;
+//   danach Blitze von 2, 3 oder 5 s mit Pausen von 5, 7, 11 oder 13 s, auf den Schlag gesetzt.
 (() => {
   const cv = document.getElementById('fx');
   if (!cv) return;
@@ -112,7 +112,8 @@
     const snap = v => bl ? b0 + Math.max(0, Math.round((v - b0) / bl)) * bl : v;
     while (!sched.length || sched[sched.length - 1][1] < t + 1) {
       const prev = sched[sched.length - 1];
-      const start = snap(prev ? prev[1] + [5, 7, 11, 13][Math.floor(rnd() * 4)] : (bpm >= 140 ? 5 : bpm >= 110 ? 10 : 15));
+      if (!prev) { const s0 = (info && info[2] > 0 ? info[2] : 0) + [2, 3][Math.floor(rnd() * 2)]; sched.push([s0, s0 + [2, 3][Math.floor(rnd() * 2)]]); continue; }
+      const start = snap(prev[1] + [5, 7, 11, 13][Math.floor(rnd() * 4)]);
       sched.push([start, Math.max(start + 1, snap(start + [2, 3, 5][Math.floor(rnd() * 3)]))]);
     }
     for (const b of sched) { if (t < b[0]) return false; if (t < b[1]) return true; }

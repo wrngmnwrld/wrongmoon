@@ -110,12 +110,12 @@
   }
   if (TRK && TRK.bpm) {
     const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-    const save = async (id, bpm, beat0, src) => {
+    const save = async (id, bpm, beat0, src, start) => {
       const fd = new FormData(); fd.append('csrf', TRK.csrf); fd.append('action', 'trk_bpm'); fd.append('id', id);
-      fd.append('bpm', String(bpm)); fd.append('beat0', String(beat0)); fd.append('src', src);
+      fd.append('bpm', String(bpm)); fd.append('beat0', String(beat0)); fd.append('src', src); fd.append('start', String(start || 0));
       const r = await (await fetch('admin.php', { method: 'POST', body: fd, credentials: 'same-origin' })).json();
       if (!r.ok) throw new Error(r.error || 'Speichern ging nicht');
-      if (src === '') delete TRK.bpm[id]; else TRK.bpm[id] = [bpm, beat0, src];
+      if (src === '') delete TRK.bpm[id]; else TRK.bpm[id] = [bpm, beat0, src, start || 0];
     };
     const analyze = async (url, forced) => {
       const buf = await (await fetch(url, { credentials: 'same-origin' })).arrayBuffer();
@@ -123,7 +123,8 @@
       const ab = await new Promise((ok, no) => { const p = c.decodeAudioData(buf, ok, no); if (p && p.then) p.then(ok, no); });
       const n = Math.min(ab.length, ab.sampleRate * 150), x = new Float32Array(n);   // die ersten 2,5 Minuten reichen
       for (let ch = 0; ch < ab.numberOfChannels; ch++) { const d = ab.getChannelData(ch); for (let i = 0; i < n; i++) x[i] += d[i] / ab.numberOfChannels; }
-      return wmDetectTempo(x, ab.sampleRate, forced);
+      let s0 = 0; while (s0 < n && Math.abs(x[s0]) < 0.01) s0++;   // Musikstart: erste Stelle lauter als etwa −40 dB
+      return Object.assign(wmDetectTempo(x, ab.sampleRate, forced), { start: s0 < n ? Math.round(s0 / ab.sampleRate * 100) / 100 : 0 });
     };
     const queue = []; let busy = false;
     const pump = async () => {
@@ -141,20 +142,25 @@
       box.append('BPM', inp);
       const show = (txt) => { const v = TRK.bpm[id]; inp.value = v ? (v[0] ? String(v[0]) : '0') : ''; inp.placeholder = txt || 'auto'; inp.style.color = v && v[2] === 'hand' ? '' : '#9a9'; };
       show();
-      const measure = (forced) => queue.push(async () => {
+      const measure = (forced, src) => queue.push(async () => {   // forced > 0: Tempo von Hand, nur Schlag + Musikstart suchen
         show('misst …');
-        try { const r = await analyze(url, forced); await save(id, r.bpm, r.beat0, forced ? 'hand' : 'auto'); show(); }
-        catch (e) { show('Fehler'); }
+        try {
+          const r = await analyze(url, forced > 0 ? forced : 0);
+          const bpm = src === 'hand' && !(forced > 0) ? 0 : r.bpm;
+          await save(id, bpm, bpm ? r.beat0 : 0, src, r.start); show();
+        } catch (e) { show('Fehler'); }
       });
-      if (!TRK.bpm[id] && OAC) measure(0);
+      const cur = TRK.bpm[id];
+      if (OAC && !cur) measure(0, 'auto');
+      else if (OAC && (cur.length < 4 || cur[3] === null)) measure(cur[2] === 'hand' ? cur[0] : 0, cur[2]);   // ältere Messung: Musikstart nachholen
       inp.addEventListener('change', async () => {
         const raw = inp.value.trim().replace(',', '.');
         try {
-          if (raw === '') { await save(id, 0, 0, ''); measure(0); pump(); return; }
+          if (raw === '') { await save(id, 0, 0, ''); measure(0, 'auto'); pump(); return; }
           const b = parseFloat(raw);
           if (isNaN(b) || b < 0 || b > 300) { show(); return; }
-          if (b === 0) { await save(id, 0, 0, 'hand'); show(); return; }
-          await save(id, b, 0, 'hand'); show(); measure(b); pump();   // erster Schlag wird zur eingetragenen Zahl neu gesucht
+          if (b === 0) { await save(id, 0, 0, 'hand', (TRK.bpm[id] || [])[3]); show(); return; }
+          await save(id, b, 0, 'hand', (TRK.bpm[id] || [])[3]); show(); measure(b, 'hand'); pump();   // erster Schlag wird zur eingetragenen Zahl neu gesucht
         } catch (e) { alert(e.message); show(); }
       });
       const cell = row && row.lastElementChild; if (cell && cell !== pl.parentNode) cell.prepend(box); else pl.after(box);

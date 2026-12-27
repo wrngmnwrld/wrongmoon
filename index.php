@@ -580,7 +580,7 @@ $ld = ['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => 'WRON
   prefetch();
 })();
 </script>
-<?php if ($FXMODE === 'click'): $bpm = []; foreach (wm_tracks() as $tid => $tt) if (!empty($tt['bpm'])) $bpm[(string)$tid] = [(float)$tt['bpm'], (float)($tt['beat0'] ?? 0)]; ?><script>window.WM_BPM = <?= json_encode((object)$bpm, JSON_HEX_TAG) ?>;</script><?php endif; ?>
+<?php if ($FXMODE === 'click'): $bpm = []; foreach (wm_tracks() as $tid => $tt) if (isset($tt['bpm_src'])) $bpm[(string)$tid] = [(float)($tt['bpm'] ?? 0), (float)($tt['beat0'] ?? 0), (float)($tt['start'] ?? 0)]; ?><script>window.WM_BPM = <?= json_encode((object)$bpm, JSON_HEX_TAG) ?>;</script><?php endif; ?>
 <?php if ($FX): ?><script src="js/fx.js?v=<?= @filemtime(__DIR__ . '/js/fx.js') ?>" defer></script><?php endif; ?>
 </body>
 </html>
