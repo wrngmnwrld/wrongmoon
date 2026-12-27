@@ -7,7 +7,8 @@
   const x = cv.getContext('2d');
   const body = document.body;
   const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const PAL = ['#101010', '#2e2e32', '#6e6e76', '#c8c8ce'];
+  const DIM = 0.9;   // Helligkeit des Glitch: 90 % vom Original, damit das Logo besser vorne steht
+  const PAL = ['#101010', '#2b2b2f', '#65656c', '#b6b6bb'];   // Original #101010 #2e2e32 #6e6e76 #c8c8ce, auf 90 % abgedunkelt
   const BG = PAL[0];
   let W = 80, H = 80;
   function size() {
@@ -70,7 +71,7 @@
     blocks = blocks.filter(b => b.life > 0);
     if (inv > 0) {
       const d = x.getImageData(0, 0, W, H), p = d.data;
-      for (let i = 0; i < p.length; i += 4) { p[i] = 255 - p[i]; p[i + 1] = 255 - p[i + 1]; p[i + 2] = 255 - p[i + 2]; }
+      for (let i = 0; i < p.length; i += 4) for (let c = 0; c < 3; c++) p[i + c] = 16 + (239 - p[i + c]) * DIM;   // invertieren, ebenfalls auf 90 %
       x.putImageData(d, 0, 0); inv--;
     }
   }
