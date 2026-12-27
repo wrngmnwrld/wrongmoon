@@ -3,6 +3,8 @@
 // Modus „carousel“ (wrongmoon.net): läuft mit dem Karussell im 40-ms-Raster, Schrittlängen 3, 4, 6, 8 Bilder, ab und zu eine Primzahl.
 // Modus „click“ (wrongmoon.world): Karussell bleibt ruhig; erst wenn ein Track läuft, glitcht es hinter dem Standbild,
 //   im Tempo des Tracks (BPM aus dem Admin, window.WM_BPM). Ohne Tempo: eigener Rhythmus wie oben. Pause = steht still.
+//   Nicht durchgehend: erst Ruhe (ab 140 BPM 5 s, ab 110 BPM 10 s, sonst 15 s), dann Blitze von 2, 3 oder 5 s
+//   mit Pausen von 5, 7, 11 oder 13 s, auf den Schlag gesetzt.
 (() => {
   const cv = document.getElementById('fx');
   if (!cv) return;
@@ -90,7 +92,7 @@
   // im Tempo des Tracks: ein Takt dauert 1, 2 oder 4 Schläge, ab und zu 3 oder 5 (der Stolperer); folgt der Abspielzeit
   let bStart = 0, bBeats = 2, lastStep = -1, curId = '';
   const pickBeats = () => { prime = rnd() < 0.2; bBeats = prime ? [3, 5][Math.floor(rnd() * 2)] : [1, 2, 2, 4][Math.floor(rnd() * 4)]; };
-  function resetMusic() { bar = 0; step = 0; cnt = 0; bStart = 0; lastStep = -1; pick(); pickBeats(); clear(); slices = []; blocks = []; inv = 0; flash = 0; }
+  function resetMusic() { sched = []; wasOn = false; bar = 0; step = 0; cnt = 0; bStart = 0; lastStep = -1; pick(); pickBeats(); clear(); slices = []; blocks = []; inv = 0; flash = 0; }
   function hitMusic(info) {   // läuft bei jedem Bildaufbau, damit die Treffer genau auf dem Schlag sitzen
     const bl = 60 / info[0], pos = (audio.currentTime - info[1]) / bl;
     if (pos >= 0) {
@@ -101,6 +103,20 @@
       const s = Math.floor((pos - bStart) / bBeats * B.len);
       if (s !== lastStep && s < B.len) { lastStep = s; hit(B, s); }
     }
+  }
+
+  // Blitze: Zeitplan pro Track, hängt nur an der Spielzeit (Zurückspulen passt)
+  let sched = [], wasOn = false;
+  function burstAt(t, info) {
+    const bpm = info && info[0] > 0 ? info[0] : 0, bl = bpm ? 60 / bpm : 0, b0 = info ? info[1] : 0;
+    const snap = v => bl ? b0 + Math.max(0, Math.round((v - b0) / bl)) * bl : v;
+    while (!sched.length || sched[sched.length - 1][1] < t + 1) {
+      const prev = sched[sched.length - 1];
+      const start = snap(prev ? prev[1] + [5, 7, 11, 13][Math.floor(rnd() * 4)] : (bpm >= 140 ? 5 : bpm >= 110 ? 10 : 15));
+      sched.push([start, Math.max(start + 1, snap(start + [2, 3, 5][Math.floor(rnd() * 3)]))]);
+    }
+    for (const b of sched) { if (t < b[0]) return false; if (t < b[1]) return true; }
+    return false;
   }
 
   function tick() {
@@ -117,8 +133,17 @@
   function loop(now) {
     acc += now - last; last = now;
     if (active()) {
-      if (MODE === 'click') { const id = audio.dataset.id; if (id !== curId) { curId = id; resetMusic(); } const info = BPM[id]; if (info && info[0] > 0) hitMusic(info); }
-      let g = 0; while (acc >= 40 && g < 4) { tick(); acc -= 40; g++; } if (acc > 200) acc = 0;
+      let on = true;
+      if (MODE === 'click') {
+        const id = audio.dataset.id; if (id !== curId) { curId = id; resetMusic(); }
+        const info = BPM[id];
+        on = burstAt(audio.currentTime, info);
+        if (on && !wasOn && info && info[0] > 0) { bStart = Math.floor((audio.currentTime - info[1]) * info[0] / 60); lastStep = -1; bar = 0; pickBeats(); }
+        if (!on && wasOn) { clear(); slices = []; blocks = []; inv = 0; flash = 0; cnt = 0; step = 0; }   // Blitz vorbei: harter Schnitt, Logo steht wieder klar
+        wasOn = on;
+        if (on && info && info[0] > 0) hitMusic(info);
+      }
+      if (on) { let g = 0; while (acc >= 40 && g < 4) { tick(); acc -= 40; g++; } if (acc > 200) acc = 0; } else acc = 0;
     } else acc = 0;
     requestAnimationFrame(loop);
   }
