@@ -22,7 +22,9 @@ $icon = wm_brand_url('icon180') ?: wm_frame_url(0); $fav = wm_brand_url('icon32'
 // Suchmaschinen: nur wrongmoon.world wird gelistet (wrongmoon.net ist die Testseite), alles anonym unter WRONG MOON
 $DESC = 'heard once. nowhere else.';
 $MAIN = preg_match('/^(www\.)?wrongmoon\.world$/i', $host) === 1;
-$FX = preg_match('/^(www\.)?wrongmoon\.net$/i', $host) === 1;   // Testseite: 8-Bit-Hintergrund (js/fx.js)
+// 8-Bit-Glitch (js/fx.js): auf wrongmoon.net mit dem Karussell, auf wrongmoon.world erst hinter dem Standbild, wenn ein Track läuft
+$FXMODE = preg_match('/^(www\.)?wrongmoon\.net$/i', $host) === 1 ? 'carousel' : ($MAIN ? 'click' : '');
+$FX = $FXMODE !== '';
 $ld = ['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => 'WRONG MOON', 'url' => 'https://wrongmoon.world/', 'description' => $DESC,
        'publisher' => ['@type' => 'Organization', 'name' => 'WRONG MOON', 'url' => 'https://wrongmoon.world/', 'logo' => $base . $icon,
                        'sameAs' => ['https://www.instagram.com/wrongmoon.world']]];
@@ -56,8 +58,11 @@ $ld = ['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => 'WRON
   #gif{background-image:url('wrongmoon_500x500px.gif')}
   #still{display:none}
   #fx{position:fixed;inset:0;width:100%;height:100%;image-rendering:crisp-edges;image-rendering:pixelated;pointer-events:none}
-  body.fx #gif,body.fx #vid{mix-blend-mode:lighten}
+  body.fx:not(.fxclick) #gif,body.fx:not(.fxclick) #vid{mix-blend-mode:lighten}
   body.stopped #fx{display:none}
+  body.fxclick #fx{display:none}
+  body.fxclick.stopped #fx{display:block}
+  body.fxclick #still{mix-blend-mode:lighten}
   video.stage{width:100%;height:100%;object-fit:cover;pointer-events:none;opacity:0;transition:opacity .3s}
   body.vidok #vid{opacity:1}
   body.novid #vid{display:none}
@@ -124,9 +129,9 @@ $ld = ['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => 'WRON
   .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 </style>
 </head>
-<body<?= $FX ? ' class="fx"' : '' ?>>
+<body<?= $FX ? ' class="fx' . ($FXMODE === 'click' ? ' fxclick' : '') . '"' : '' ?>>
 <h1 class="sr">WRONG MOON</h1>
-<?php if ($FX): ?><canvas id="fx" aria-hidden="true"></canvas><?php endif; ?>
+<?php if ($FX): ?><canvas id="fx" data-mode="<?= $FXMODE ?>" aria-hidden="true"></canvas><?php endif; ?>
 <div id="gif" class="stage"></div>
 <?php if ($HD): ?><video id="vid" class="stage" src="hd/hd.mp4" autoplay muted loop playsinline disablepictureinpicture disableremoteplayback x-webkit-airplay="deny"></video><?php endif; ?>
 <div id="still" class="stage"></div>
@@ -374,6 +379,7 @@ $ld = ['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => 'WRON
     }
     P.mode = 'el'; P.d = d;
     audio.src = String(d.src).replace(/^stream\.php\?/, 'air.php?');   // air.php: auch AirPlay/Apple TV und Cast
+    audio.dataset.id = d.id || '';               // für den Glitch (js/fx.js): welcher Track läuft
     nowPlaying(d);
     prepShare(d.id);
     const p = audio.play();
@@ -574,6 +580,7 @@ $ld = ['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => 'WRON
   prefetch();
 })();
 </script>
+<?php if ($FXMODE === 'click'): $bpm = []; foreach (wm_tracks() as $tid => $tt) if (!empty($tt['bpm'])) $bpm[(string)$tid] = [(float)$tt['bpm'], (float)($tt['beat0'] ?? 0)]; ?><script>window.WM_BPM = <?= json_encode((object)$bpm, JSON_HEX_TAG) ?>;</script><?php endif; ?>
 <?php if ($FX): ?><script src="js/fx.js?v=<?= @filemtime(__DIR__ . '/js/fx.js') ?>" defer></script><?php endif; ?>
 </body>
 </html>

@@ -1,20 +1,25 @@
-// WRONG MOON · Lo-Fi-8-Bit-Hintergrund im Raster des Logo-Karussells (40 ms pro Bild)
-// Zwei Schichten im Wechsel 2:3, 2:3, 3:4; jeder Takt hat eine eigene Schrittlänge (3, 4, 6, 8 Bilder, ab und zu eine Primzahl).
-// Läuft nur, solange das Karussell läuft; beim Track (Standbild) und im Hintergrund-Tab steht es still.
+// WRONG MOON · Lo-Fi-8-Bit-Glitch
+// Zwei Schichten im Wechsel 2:3, 2:3, 3:4; beide gleichzeitig = Crash. Helligkeit 90 % vom Original, damit das Logo vorne steht.
+// Modus „carousel“ (wrongmoon.net): läuft mit dem Karussell im 40-ms-Raster, Schrittlängen 3, 4, 6, 8 Bilder, ab und zu eine Primzahl.
+// Modus „click“ (wrongmoon.world): Karussell bleibt ruhig; erst wenn ein Track läuft, glitcht es hinter dem Standbild,
+//   im Tempo des Tracks (BPM aus dem Admin, window.WM_BPM). Ohne Tempo: eigener Rhythmus wie oben. Pause = steht still.
 (() => {
   const cv = document.getElementById('fx');
   if (!cv) return;
+  const MODE = cv.dataset.mode === 'click' ? 'click' : 'carousel';
   const x = cv.getContext('2d');
-  const body = document.body;
+  const body = document.body, audio = document.getElementById('audio');
+  const BPM = window.WM_BPM || {};
   const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const DIM = 0.9;   // Helligkeit des Glitch: 90 % vom Original, damit das Logo besser vorne steht
+  const DIM = 0.9;   // Helligkeit des Glitch: 90 % vom Original
   const PAL = ['#101010', '#2b2b2f', '#65656c', '#b6b6bb'];   // Original #101010 #2e2e32 #6e6e76 #c8c8ce, auf 90 % abgedunkelt
   const BG = PAL[0];
   let W = 80, H = 80;
+  const clear = () => { x.fillStyle = BG; x.fillRect(0, 0, W, H); };
   function size() {
     const a = innerWidth / Math.max(1, innerHeight);
     if (a >= 1) { W = 96; H = Math.max(24, Math.round(96 / a)); } else { H = 96; W = Math.max(24, Math.round(96 * a)); }
-    cv.width = W; cv.height = H; x.fillStyle = BG; x.fillRect(0, 0, W, H);
+    cv.width = W; cv.height = H; clear();
   }
   size(); addEventListener('resize', size);
 
@@ -35,7 +40,7 @@
   function hitA() {
     flash = Math.min(4, STEP);
     const k = 1 + Math.floor(rnd() * 3);
-    x.fillStyle = BG; x.fillRect(0, 0, W, H);
+    clear();
     for (let y = 0; y < H; y++) for (let i = 0; i < W; i++) {
       const v = ((i >> k) + (y >> k) + Math.floor(rnd() * 2)) % 4;
       if (bayer[y & 3][i & 3] < v * 4) { x.fillStyle = PAL[v]; x.fillRect(i, y, 1, 1); }
@@ -57,14 +62,12 @@
       x.fillRect(Math.floor(rnd() * W / 2) * 2, Math.floor(rnd() * H), Math.floor(rnd() * 24), 1 + Math.floor(rnd() * 3));
     }
   }
-  function tick() {
-    const B = BARS[bar];
-    if (cnt === 0) {
-      const a = B.a.includes(step), b = B.b.includes(step);
-      if (a && b) { hitA(); hitB(); crash(); } else if (a) hitA(); else if (b) hitB();
-    }
-    if (++cnt >= STEP) { cnt = 0; if (++step >= B.len) { step = 0; bar = (bar + 1) % BARS.length; pick(); } }
-    if (flash > 0 && --flash === 0) { x.fillStyle = BG; x.fillRect(0, 0, W, H); }
+  function hit(B, s) {
+    const a = B.a.includes(s), b = B.b.includes(s);
+    if (a && b) { hitA(); hitB(); crash(); } else if (a) hitA(); else if (b) hitB();
+  }
+  function decay() {
+    if (flash > 0 && --flash === 0) clear();
     for (const s of slices) { const d = x.getImageData(0, s.y, W, s.h); x.putImageData(d, s.dx, s.y); s.dx = Math.round(s.dx * 0.5); }
     slices = slices.filter(s => s.dx !== 0);
     for (const b of blocks) { x.fillStyle = PAL[b.life % 2 ? b.c : 0]; x.fillRect(b.x, b.y, b.w, b.h); b.life--; }
@@ -76,13 +79,49 @@
     }
   }
 
+  // eigener Rhythmus: Schritte in Karussell-Bildern (40 ms)
+  function tickFrames() {
+    const B = BARS[bar];
+    if (cnt === 0) hit(B, step);
+    if (++cnt >= STEP) { cnt = 0; if (++step >= B.len) { step = 0; bar = (bar + 1) % BARS.length; pick(); } }
+    decay();
+  }
+
+  // im Tempo des Tracks: ein Takt dauert 1, 2 oder 4 Schläge, ab und zu 3 oder 5 (der Stolperer); folgt der Abspielzeit
+  let bStart = 0, bBeats = 2, lastStep = -1, curId = '';
+  const pickBeats = () => { prime = rnd() < 0.2; bBeats = prime ? [3, 5][Math.floor(rnd() * 2)] : [1, 2, 2, 4][Math.floor(rnd() * 4)]; };
+  function resetMusic() { bar = 0; step = 0; cnt = 0; bStart = 0; lastStep = -1; pick(); pickBeats(); clear(); slices = []; blocks = []; inv = 0; flash = 0; }
+  function hitMusic(info) {   // läuft bei jedem Bildaufbau, damit die Treffer genau auf dem Schlag sitzen
+    const bl = 60 / info[0], pos = (audio.currentTime - info[1]) / bl;
+    if (pos >= 0) {
+      if (pos < bStart - 0.5) { bStart = Math.floor(pos); lastStep = -1; }   // zurückgespult
+      while (pos >= bStart + bBeats) { bStart += bBeats; bar = (bar + 1) % BARS.length; lastStep = -1; pickBeats(); }
+      const B = BARS[bar];
+      STEP = Math.max(2, Math.round(bBeats * bl / B.len / 0.04));
+      const s = Math.floor((pos - bStart) / bBeats * B.len);
+      if (s !== lastStep && s < B.len) { lastStep = s; hit(B, s); }
+    }
+  }
+
+  function tick() {
+    if (MODE === 'carousel') { tickFrames(); return; }
+    const id = (audio && audio.dataset.id) || '';
+    if (id !== curId) { curId = id; resetMusic(); }
+    const info = BPM[id];
+    if (info && info[0] > 0) decay(); else tickFrames();
+  }
+
   let acc = 0, last = performance.now();
-  const active = () => !RM && !document.hidden && !body.classList.contains('stopped');
+  const playing = () => audio && audio.dataset.id && !audio.paused && !audio.ended && audio.currentTime > 0;
+  const active = () => !RM && !document.hidden && (MODE === 'carousel' ? !body.classList.contains('stopped') : body.classList.contains('stopped') && playing());
   function loop(now) {
     acc += now - last; last = now;
-    if (active()) { let g = 0; while (acc >= 40 && g < 4) { tick(); acc -= 40; g++; } if (acc > 200) acc = 0; } else acc = 0;
+    if (active()) {
+      if (MODE === 'click') { const id = audio.dataset.id; if (id !== curId) { curId = id; resetMusic(); } const info = BPM[id]; if (info && info[0] > 0) hitMusic(info); }
+      let g = 0; while (acc >= 40 && g < 4) { tick(); acc -= 40; g++; } if (acc > 200) acc = 0;
+    } else acc = 0;
     requestAnimationFrame(loop);
   }
-  if (RM) for (let i = 0; i < 13; i++) tick();   // weniger Bewegung gewünscht: ein Standbild
+  if (RM) for (let i = 0; i < 13; i++) tickFrames();   // weniger Bewegung gewünscht: ein Standbild
   requestAnimationFrame(loop);
 })();
