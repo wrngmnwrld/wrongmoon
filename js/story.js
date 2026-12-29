@@ -24,13 +24,15 @@
     let bar = 0, step = 0, cnt = 0, STEP = 4, prime = false, flash = 0, slices = [], blocks = [], inv = 0;
     let T = 0, first = -1, firstEnd = -1, until = -1, lastBeat = -1, bStart = 0, bBeats = 2, lastStep = -1, wasOn = false;
     const P = []; for (let i = 0; i < 300; i++) P.push({ x: rnd() * W, y: rnd() * H, z: 0.25 + rnd() * 0.75, ph: rnd() * 6.28, vx: (rnd() - 0.5) * 0.04, vy: (rnd() - 0.5) * 0.04 });
-    const o = { cv, tilt: 0, tx: 0, kick: false, px: -1, py: -1, pv: 0 };
-    const clear = () => { x.fillStyle = BG; x.fillRect(0, 0, W, H); };
+    const mk = document.createElement('canvas'); mk.width = W; mk.height = H; const mx = mk.getContext('2d');   // Maske: wo Rot fällt, scheint die Malerei durch
+    const o = { cv, mk, maskOn: false, tex: [0, 1, 0, 0], tilt: 0, tx: 0, kick: false, px: -1, py: -1, pv: 0 };
+    const clear = () => { x.fillStyle = BG; x.fillRect(0, 0, W, H); mx.clearRect(0, 0, W, H); o.maskOn = false; };
+    const pickTex = () => { o.tex = [Math.floor(rnd() * 2), 1 + rnd() * 0.4, rnd(), rnd()]; };
     const pick = () => { prime = rnd() < 0.2; STEP = prime ? PRIME[Math.floor(rnd() * 4)] : EVEN[Math.floor(rnd() * 4)]; };
     const pickBeats = () => { prime = rnd() < 0.2; bBeats = prime ? [3, 5][Math.floor(rnd() * 2)] : [1, 2, 2, 4][Math.floor(rnd() * 4)]; };
-    function hitA() { const red = rnd() < RED; flash = Math.min(4, STEP); const k = 1 + Math.floor(rnd() * 3); clear(); for (let y = 0; y < H; y++) for (let i = 0; i < W; i++) { const v = ((i >> k) + (y >> k) + Math.floor(rnd() * 2)) % 4; if (bayer[y & 3][i & 3] < v * 4) { x.fillStyle = PAL[red && v === 3 ? 4 : v]; x.fillRect(i, y, 1, 1); } } }
+    function hitA() { const red = rnd() < RED; flash = Math.min(4, STEP); const k = 1 + Math.floor(rnd() * 3); clear(); const so = Math.floor(rnd() * 97); if (red) { pickTex(); mx.fillStyle = '#fff'; flash = Math.max(flash, 6); } for (let y = 0; y < H; y++) for (let i = 0; i < W; i++) { if (red && ((i >> k) * 7 + (y >> k) * 13 + so) % 9 < 2) { x.fillStyle = PAL[4]; x.fillRect(i, y, 1, 1); mx.fillRect(i, y, 1, 1); o.maskOn = true; continue; } const v = ((i >> k) + (y >> k) + Math.floor(rnd() * 2)) % 4; if (bayer[y & 3][i & 3] < v * 4) { x.fillStyle = PAL[v]; x.fillRect(i, y, 1, 1); } } }
     function hitB() {
-      const red = rnd() < RED;
+      const red = rnd() < RED; if (red) pickTex();
       slices = []; for (let i = 0, n = 3 + Math.floor(rnd() * 5); i < n; i++) slices.push({ y: Math.floor(rnd() * H), h: 1 + Math.floor(rnd() * 6), dx: Math.floor((rnd() - 0.5) * 24) });
       blocks = []; for (let i = 0, n = 2 + Math.floor(rnd() * 4); i < n; i++) { const s = 4 * (1 + Math.floor(rnd() * 3)); blocks.push({ x: Math.floor(rnd() * W / 4) * 4, y: Math.floor(rnd() * H / 4) * 4, w: s, h: s * (1 + Math.floor(rnd() * 2)), c: (k => red && k === 3 ? 4 : k)(1 + Math.floor(rnd() * 3)), life: Math.min(STEP, 3 + Math.floor(rnd() * 4)) }); }
     }
@@ -38,9 +40,9 @@
     function hit(B, s) { const a = B.a.includes(s), b = B.b.includes(s); if (a && b) { hitA(); hitB(); crash(); } else if (a) hitA(); else if (b) hitB(); }
     function decay() {
       if (flash > 0 && --flash === 0) clear();
-      for (const s of slices) { const d = x.getImageData(0, s.y, W, s.h); x.putImageData(d, s.dx, s.y); s.dx = Math.round(s.dx * 0.5); }
+      for (const s of slices) { const d = x.getImageData(0, s.y, W, s.h); x.putImageData(d, s.dx, s.y); if (o.maskOn) { const m = mx.getImageData(0, s.y, W, s.h); mx.clearRect(0, s.y, W, s.h); mx.putImageData(m, s.dx, s.y); } s.dx = Math.round(s.dx * 0.5); }
       slices = slices.filter(s => s.dx !== 0);
-      for (const b of blocks) { x.fillStyle = PAL[b.life % 2 ? b.c : 0]; x.fillRect(b.x, b.y, b.w, b.h); b.life--; }
+      for (const b of blocks) { const on = b.life % 2; x.fillStyle = PAL[on ? b.c : 0]; x.fillRect(b.x, b.y, b.w, b.h); if (b.c === 4) { if (on) { mx.fillStyle = '#fff'; mx.fillRect(b.x, b.y, b.w, b.h); o.maskOn = true; } else mx.clearRect(b.x, b.y, b.w, b.h); } b.life--; }
       blocks = blocks.filter(b => b.life > 0);
       if (inv > 0) { const d = x.getImageData(0, 0, W, H), p = d.data; for (let i = 0; i < p.length; i += 4) for (let k = 0; k < 3; k++) p[i + k] = 16 + (239 - p[i + k]) * DIM; x.putImageData(d, 0, 0); inv--; }
     }
@@ -95,10 +97,21 @@
     return o;
   }
 
-  let fxLayer = null;   // Ebene hinter dem Logo (nur gesetzt, wenn der Glitch läuft)
+  let fxLayer = null;   // Glitch-Ebene hinter dem Logo (das FX-Objekt; nur gesetzt, wenn der Glitch läuft)
+  const TEX = () => window.WM_TEX || [];   // digital gemalte Texturen aus js/pigment.js
+  const tmp = document.createElement('canvas'); tmp.width = 1080; tmp.height = 1920; const tg = tmp.getContext('2d');
   function draw(fi, a) {
     g.fillStyle = '#101010'; g.fillRect(0, 0, 1080, 1920);
-    if (fxLayer) { g.imageSmoothingEnabled = false; g.drawImage(fxLayer, 0, 0, 1080, 1920); g.imageSmoothingEnabled = true; }
+    if (fxLayer) {
+      g.imageSmoothingEnabled = false; g.drawImage(fxLayer.cv, 0, 0, 1080, 1920); g.imageSmoothingEnabled = true;
+      const L = TEX(), im = L.length ? L[fxLayer.tex[0] % L.length] : null;
+      if (fxLayer.maskOn && im && im.naturalWidth) {   // die roten Pixel zeigen die Textur der Malerei
+        const [, sc, ox, oy] = fxLayer.tex, s = Math.max(1080 / im.naturalWidth, 1920 / im.naturalHeight) * sc, dw = im.naturalWidth * s, dh = im.naturalHeight * s;
+        tg.globalCompositeOperation = 'source-over'; tg.clearRect(0, 0, 1080, 1920); tg.drawImage(im, -(dw - 1080) * ox, -(dh - 1920) * oy, dw, dh);
+        tg.globalCompositeOperation = 'destination-in'; tg.imageSmoothingEnabled = false; tg.drawImage(fxLayer.mk, 0, 0, 1080, 1920); tg.globalCompositeOperation = 'source-over';
+        g.drawImage(tmp, 0, 0);
+      }
+    }
     if (fi) { if (fxLayer) g.globalCompositeOperation = 'lighten'; g.drawImage(fi, 0, 420, 1080, 1080); g.globalCompositeOperation = 'source-over'; }
     g.globalAlpha = a; g.fillStyle = '#fff'; g.textAlign = 'center';
     g.font = '500 54px -apple-system, Helvetica, Arial, sans-serif'; if ('letterSpacing' in g) g.letterSpacing = '14px';
@@ -110,7 +123,7 @@
     g.globalAlpha = 1; if ('letterSpacing' in g) g.letterSpacing = '0px';
   }
   let stillFx = makeFX(S.bpm); stillFx.still();
-  const still = async () => { fxLayer = stillFx.cv; draw(await getF(cur), 1); };
+  const still = async () => { fxLayer = stillFx; draw(await getF(cur), 1); };
   ['st-t1', 'st-t2'].forEach(id => $(id).addEventListener('input', still));
   $('st-s').addEventListener('input', () => $('st-sv').textContent = $('st-s').value);
   still();
@@ -203,7 +216,7 @@
           else {
             if (!tick) tick = flick;
             while (tick + 0.04 <= s) { fx.tick(start + tick, start + flick); tick += 0.04; }
-            fxLayer = fx.cv; draw(await getF(cur), Math.min(1, (s - flick) / 0.8));
+            fxLayer = fx; draw(await getF(cur), Math.min(1, (s - flick) / 0.8));
           }
           say('Nehme auf … ' + Math.max(1, Math.ceil(len - s)) + ' s');
           requestAnimationFrame(frame);

@@ -20,5 +20,6 @@ function wm_story_assets(): void {
         'bpm'    => isset($t['bpm_src']) ? [(float)($t['bpm'] ?? 0), (float)($t['beat0'] ?? 0), (float)($t['start'] ?? 0)] : null,   // für den Glitch im Video
     ];
     echo '<script>window.WM_STORY = ' . json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) . ';</script>' . "\n";
+    if (is_file(WM_ROOT . '/js/pigment.js')) echo '<script src="js/pigment.js?v=' . filemtime(WM_ROOT . '/js/pigment.js') . '"></script>' . "\n";   // digital gemalte Texturen für das Rot
     echo '<script src="js/story.js?v=' . filemtime(WM_ROOT . '/js/story.js') . '"></script>' . "\n";
 }

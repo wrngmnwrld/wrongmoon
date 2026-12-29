@@ -18,12 +18,29 @@
   const PAL = ['#101010', '#2b2b2f', '#65656c', '#b6b6bb', '#b3262c'];   // Original #101010 #2e2e32 #6e6e76 #c8c8ce, auf 90 % abgedunkelt; [4] = Rot
   const RED = 0.02;   // in 2 % der Treffer ersetzt Rot den hellsten Ton (nie flächig, nie im Crash)
   const BG = PAL[0];
+  // Rot als Fenster in die Malerei: wo Rot fällt, scheint die digital gemalte Textur durch (window.WM_TEX aus js/pigment.js, Ebene #fxt)
+  const TEX = () => window.WM_TEX || [];
+  const tc = document.getElementById('fxt'), tx = tc ? tc.getContext('2d') : null;
+  const mk = document.createElement('canvas'), mx = mk.getContext('2d');
+  let texI = 0, texS = 1, texX = 0, texY = 0, maskOn = false;
   let W = 80, H = 80;
-  const clear = () => { x.fillStyle = BG; x.fillRect(0, 0, W, H); };
+  const clear = () => { x.fillStyle = BG; x.fillRect(0, 0, W, H); mx.clearRect(0, 0, W, H); maskOn = false; if (tx) tx.clearRect(0, 0, tc.width, tc.height); };
+  const pickTex = () => { texI = Math.floor(rnd() * 2); texS = 1 + rnd() * 0.4; texX = rnd(); texY = rnd(); };
+  function drawTex() {   // Textur nur dort zeigen, wo die Maske (die roten Pixel) gesetzt ist
+    if (!tx) return;
+    tx.clearRect(0, 0, tc.width, tc.height);
+    const L = TEX(), im = L.length ? L[texI % L.length] : null; if (!maskOn || !im || !im.naturalWidth) return;
+    const s = Math.max(tc.width / im.naturalWidth, tc.height / im.naturalHeight) * texS, dw = im.naturalWidth * s, dh = im.naturalHeight * s;
+    tx.globalCompositeOperation = 'source-over'; tx.drawImage(im, -(dw - tc.width) * texX, -(dh - tc.height) * texY, dw, dh);
+    tx.globalCompositeOperation = 'destination-in'; tx.imageSmoothingEnabled = false; tx.drawImage(mk, 0, 0, tc.width, tc.height);
+    tx.globalCompositeOperation = 'source-over';
+  }
   function size() {
     const a = innerWidth / Math.max(1, innerHeight);
     if (a >= 1) { W = 96; H = Math.max(24, Math.round(96 / a)); } else { H = 96; W = Math.max(24, Math.round(96 * a)); }
-    cv.width = W; cv.height = H; clear();
+    cv.width = W; cv.height = H; mk.width = W; mk.height = H;
+    if (tc) { const f = Math.min(1, 1100 / Math.max(innerWidth, innerHeight)); tc.width = Math.round(innerWidth * f); tc.height = Math.round(innerHeight * f); }
+    clear();
   }
   size(); addEventListener('resize', size);
 
@@ -45,14 +62,15 @@
     const red = rnd() < RED;
     flash = Math.min(4, STEP);
     const k = 1 + Math.floor(rnd() * 3);
-    clear();
+    clear(); const so = Math.floor(rnd() * 97); if (red) { pickTex(); mx.fillStyle = '#fff'; flash = Math.max(flash, 6); }
     for (let y = 0; y < H; y++) for (let i = 0; i < W; i++) {
+      if (red && ((i >> k) * 7 + (y >> k) * 13 + so) % 9 < 2) { x.fillStyle = PAL[4]; x.fillRect(i, y, 1, 1); mx.fillRect(i, y, 1, 1); maskOn = true; continue; }   // ganze Felder: dort die Malerei
       const v = ((i >> k) + (y >> k) + Math.floor(rnd() * 2)) % 4;
-      if (bayer[y & 3][i & 3] < v * 4) { x.fillStyle = PAL[red && v === 3 ? 4 : v]; x.fillRect(i, y, 1, 1); }
+      if (bayer[y & 3][i & 3] < v * 4) { x.fillStyle = PAL[v]; x.fillRect(i, y, 1, 1); }
     }
   }
   function hitB() {
-    const red = rnd() < RED;
+    const red = rnd() < RED; if (red) pickTex();
     slices = [];
     for (let i = 0, n = 3 + Math.floor(rnd() * 5); i < n; i++) slices.push({ y: Math.floor(rnd() * H), h: 1 + Math.floor(rnd() * 6), dx: Math.floor((rnd() - 0.5) * 30) });
     blocks = [];
@@ -74,15 +92,16 @@
   }
   function decay() {
     if (flash > 0 && --flash === 0) clear();
-    for (const s of slices) { const d = x.getImageData(0, s.y, W, s.h); x.putImageData(d, s.dx, s.y); s.dx = Math.round(s.dx * 0.5); }
+    for (const s of slices) { const d = x.getImageData(0, s.y, W, s.h); x.putImageData(d, s.dx, s.y); if (maskOn) { const m = mx.getImageData(0, s.y, W, s.h); mx.clearRect(0, s.y, W, s.h); mx.putImageData(m, s.dx, s.y); } s.dx = Math.round(s.dx * 0.5); }
     slices = slices.filter(s => s.dx !== 0);
-    for (const b of blocks) { x.fillStyle = PAL[b.life % 2 ? b.c : 0]; x.fillRect(b.x, b.y, b.w, b.h); b.life--; }
+    for (const b of blocks) { const on = b.life % 2; x.fillStyle = PAL[on ? b.c : 0]; x.fillRect(b.x, b.y, b.w, b.h); if (b.c === 4) { if (on) { mx.fillStyle = '#fff'; mx.fillRect(b.x, b.y, b.w, b.h); maskOn = true; } else mx.clearRect(b.x, b.y, b.w, b.h); } b.life--; }
     blocks = blocks.filter(b => b.life > 0);
     if (inv > 0) {
       const d = x.getImageData(0, 0, W, H), p = d.data;
       for (let i = 0; i < p.length; i += 4) for (let c = 0; c < 3; c++) p[i + c] = 16 + (239 - p[i + c]) * DIM;   // invertieren, ebenfalls auf 90 %
       x.putImageData(d, 0, 0); inv--;
     }
+    drawTex();
   }
 
   // eigener Rhythmus: Schritte in Karussell-Bildern (40 ms)
