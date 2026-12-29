@@ -28,28 +28,41 @@
     return true;
   }
   const BG = PAL[0];
-  // Rot als Fenster in die Malerei: wo Rot fällt, scheint die digital gemalte Textur durch (window.WM_TEX aus js/pigment.js, Ebene #fxt)
   const TEX = () => window.WM_TEX || [];
-  const tc = document.getElementById('fxt'), tx = tc ? tc.getContext('2d') : null;
   const mk = document.createElement('canvas'), mx = mk.getContext('2d');
   let texI = 0, texS = 1, texX = 0, texY = 0, maskOn = false, redHold = 0;   // redHold: wie lange ein roter Moment stehen bleibt (in 40-ms-Schritten)
   let W = 80, H = 80;
-  const clear = () => { x.fillStyle = BG; x.fillRect(0, 0, W, H); if (redHold > 0) return; mx.clearRect(0, 0, W, H); maskOn = false; if (tx) tx.clearRect(0, 0, tc.width, tc.height); };
-  const pickTex = () => { texI = Math.floor(rnd() * 2); texS = 1 + rnd() * 0.4; texX = rnd(); texY = rnd(); };
-  function drawTex() {   // Textur nur dort zeigen, wo die Maske (die roten Pixel) gesetzt ist
-    if (!tx) return;
-    tx.clearRect(0, 0, tc.width, tc.height);
-    const L = TEX(), im = L.length ? L[texI % L.length] : null; if (!maskOn || !im || !im.naturalWidth) return;
-    const s = Math.max(tc.width / im.naturalWidth, tc.height / im.naturalHeight) * texS, dw = im.naturalWidth * s, dh = im.naturalHeight * s;
-    tx.globalCompositeOperation = 'source-over'; tx.drawImage(im, -(dw - tc.width) * texX, -(dh - tc.height) * texY, dw, dh);
-    tx.globalCompositeOperation = 'destination-in'; tx.imageSmoothingEnabled = false; tx.drawImage(mk, 0, 0, tc.width, tc.height);
-    tx.globalCompositeOperation = 'source-over';
+  const clear = () => { x.fillStyle = BG; x.fillRect(0, 0, W, H); if (redHold > 0) return; mx.clearRect(0, 0, W, H); maskOn = false; };
+  const pickTex = () => { texI = Math.floor(rnd() * 2); texS = 1 + rnd() * 0.6; texX = rnd(); texY = rnd(); sampleTex(); };
+  // Rot als Interpretation der Malerei: die gemalte Textur (js/pigment.js) wird nur gelesen (hell/dunkel, Struktur)
+  // und in grobe Pixel mit vier Rottönen übersetzt, kein Bild, kein Fotorealismus
+  const RAMP = ['#1a0e10', '#3a1b1b', '#8c1c22', '#bf2f2c'];
+  const sm = document.createElement('canvas'), sg = sm.getContext('2d');
+  let tl = null;
+  function sampleTex() {
+    sm.width = W; sm.height = H; tl = new Float32Array(W * H);
+    const L = TEX(), im = L.length ? L[texI % L.length] : null;
+    if (!im || !im.naturalWidth) { for (let i = 0; i < tl.length; i++) tl[i] = rnd(); return; }
+    const s = Math.max(W / im.naturalWidth, H / im.naturalHeight) * texS, dw = im.naturalWidth * s, dh = im.naturalHeight * s;
+    sg.drawImage(im, -(dw - W) * texX, -(dh - H) * texY, dw, dh);
+    const d = sg.getImageData(0, 0, W, H).data; let lo = 1e9, hi = -1e9;
+    for (let i = 0; i < tl.length; i++) { const v = d[i * 4] * 0.5 + d[i * 4 + 1] * 0.3 + d[i * 4 + 2] * 0.2; tl[i] = v; if (v < lo) lo = v; if (v > hi) hi = v; }
+    const r = Math.max(1, hi - lo); for (let i = 0; i < tl.length; i++) tl[i] = (tl[i] - lo) / r;
   }
+  function drawTex() {   // wo die Maske gesetzt ist: Textur-Helligkeit per Raster-Dithering in vier Rottöne
+    if (!maskOn || !tl || tl.length !== W * H) return;
+    const md = mx.getImageData(0, 0, W, H).data;
+    for (let y = 0; y < H; y++) for (let i = 0; i < W; i++) {
+      const j = y * W + i; if (!md[j * 4 + 3]) continue;
+      const lv = Math.max(0, Math.min(3, Math.floor(tl[j] * 3.99 + (bayer[y & 3][i & 3] / 16 - 0.5) * 1.2)));
+      x.fillStyle = RAMP[lv]; x.fillRect(i, y, 1, 1);
+    }
+  }
+
   function size() {
     const a = innerWidth / Math.max(1, innerHeight);
     if (a >= 1) { W = 96; H = Math.max(24, Math.round(96 / a)); } else { H = 96; W = Math.max(24, Math.round(96 * a)); }
     cv.width = W; cv.height = H; mk.width = W; mk.height = H;
-    if (tc) { const f = Math.min(1, 1100 / Math.max(innerWidth, innerHeight)); tc.width = Math.round(innerWidth * f); tc.height = Math.round(innerHeight * f); }
     clear();
   }
   size(); addEventListener('resize', size);

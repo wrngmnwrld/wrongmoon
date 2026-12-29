@@ -32,7 +32,12 @@ $ld = ['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => 'WRON
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#101010">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="WRONG MOON">
 <title>WRONG MOON</title>
 <meta name="description" content="<?= h($DESC) ?>">
 <link rel="canonical" href="https://wrongmoon.world/">
@@ -72,7 +77,7 @@ $ld = ['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => 'WRON
   body.stopped #still{display:block}
   @media (max-width:768px){.stage{background-size:contain}video.stage{object-fit:contain}}
 
-  #panel{position:fixed;left:0;right:0;bottom:56px;display:flex;flex-direction:column;align-items:center;gap:14px;
+  #panel{position:fixed;left:0;right:0;bottom:calc(56px + env(safe-area-inset-bottom, 0px));display:flex;flex-direction:column;align-items:center;gap:14px;
          opacity:0;transition:opacity .4s;pointer-events:none;text-align:center;padding:0 20px}
   body.stopped #panel{opacity:1}
   #panel.has-track{pointer-events:auto}
@@ -412,8 +417,18 @@ $ld = ['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => 'WRON
   // verschickter Link (?s=…): beim ersten Tippen genau dieses Stück
   let shareCode = ''; try { shareCode = (new URLSearchParams(location.search).get('s') || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 20); } catch (e) {}
 
+  // Vollbild: iPad, Rechner, Android beim ersten Tippen (iPhone-Safari kann das nicht; dort als Symbol auf dem Home-Bildschirm)
+  let fsTried = false;
+  function goFull() {
+    if (fsTried) return; fsTried = true;
+    const el = document.documentElement, f = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (!f || document.fullscreenElement || document.webkitFullscreenElement || /iPhone|iPod/.test(navigator.userAgent)) return;
+    try { const p = f.call(el); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+  }
+
   function stop() {
     const my = ++req;
+    goFull();
     unlockEl();
     reset();
     if (shareCode) {
