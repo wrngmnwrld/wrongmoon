@@ -420,9 +420,7 @@ $ld = ['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => 'WRON
   let shareCode = ''; try { shareCode = (new URLSearchParams(location.search).get('s') || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 20); } catch (e) {}
 
   // Vollbild: iPad, Rechner, Android beim ersten Tippen (iPhone-Safari kann das nicht; dort als Symbol auf dem Home-Bildschirm)
-  let fsTried = false;
   function goFull() {
-    if (fsTried) return; fsTried = true;
     try { if (window.WM_askMotion) window.WM_askMotion(); } catch (e) {}
     const el = document.documentElement, f = el.requestFullscreen || el.webkitRequestFullscreen;
     if (!f || document.fullscreenElement || document.webkitFullscreenElement || /iPhone|iPod/.test(navigator.userAgent)) return;
@@ -472,6 +470,7 @@ $ld = ['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => 'WRON
   }, 500);
 
   body.addEventListener('click', e => {
+    if (body.classList.contains('stopped')) goFull();   // Vollbild kommt bei jedem Tippen zurück, solange ein Track läuft
     if (body.classList.contains('calm')) { body.classList.remove('calm'); lastAct = Date.now(); return; }
     if (e.target.closest('#player, #appear, #mark, #regal')) return;
     body.classList.contains('stopped') ? resume() : stop();
