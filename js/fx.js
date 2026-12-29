@@ -200,12 +200,20 @@
     for (let i = 0; i < 520; i++) DP.push({ x: rnd() * 96, y: rnd() * 96, z: 0.25 + rnd() * 0.75, ph: rnd() * 6.28, vx: (rnd() - 0.5) * 0.04, vy: (rnd() - 0.5) * 0.04 });
     // Kippen und Schütteln (iPhone/iPad fragen beim ersten Tippen einmal nach Erlaubnis)
     let asked = false;
-    addEventListener('click', () => {
+    const askMotion = window.WM_askMotion = () => {   // vor dem Vollbild aufrufen: Safari erlaubt die Frage nur direkt beim Tippen
       if (asked) return; asked = true;
       try { if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') DeviceOrientationEvent.requestPermission().catch(() => {}); } catch (e) {}
       try { if (window.DeviceMotionEvent && typeof DeviceMotionEvent.requestPermission === 'function') DeviceMotionEvent.requestPermission().catch(() => {}); } catch (e) {}
+    };
+    addEventListener('click', askMotion);
+    // Kippen relativ zum Bildschirm: im Querformat (iPad) sind die Achsen des Geräts vertauscht
+    const scrAngle = () => { let a = 0; try { a = screen.orientation && screen.orientation.angle != null ? screen.orientation.angle : (window.orientation || 0); } catch (e) {} return ((a % 360) + 360) % 360; };
+    addEventListener('deviceorientation', e => {
+      if (e.gamma == null || e.beta == null) return;
+      const b = e.beta, g = e.gamma, ang = scrAngle(); let sx, sy;
+      if (ang === 90) { sx = b; sy = -g - 45; } else if (ang === 270) { sx = -b; sy = g - 45; } else if (ang === 180) { sx = -g; sy = -b - 45; } else { sx = g; sy = b - 45; }
+      tiltX = Math.max(-45, Math.min(45, sx)); tiltY = Math.max(-45, Math.min(45, sy));
     });
-    addEventListener('deviceorientation', e => { if (e.gamma != null) { tiltX = Math.max(-45, Math.min(45, e.gamma)); tiltY = Math.max(-45, Math.min(45, (e.beta || 45) - 45)); } });
     let la = null;
     addEventListener('devicemotion', e => {
       const a = e.accelerationIncludingGravity; if (!a || a.x == null) return;

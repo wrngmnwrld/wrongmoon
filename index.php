@@ -421,6 +421,7 @@ $ld = ['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => 'WRON
   let fsTried = false;
   function goFull() {
     if (fsTried) return; fsTried = true;
+    try { if (window.WM_askMotion) window.WM_askMotion(); } catch (e) {}
     const el = document.documentElement, f = el.requestFullscreen || el.webkitRequestFullscreen;
     if (!f || document.fullscreenElement || document.webkitFullscreenElement || /iPhone|iPod/.test(navigator.userAgent)) return;
     try { const p = f.call(el); if (p && p.catch) p.catch(() => {}); } catch (e) {}
