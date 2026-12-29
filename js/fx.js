@@ -30,9 +30,29 @@
   const BG = PAL[0];
   const TEX = () => window.WM_TEX || [];
   const mk = document.createElement('canvas'), mx = mk.getContext('2d');
+  // Malerei-Fenster (Material direkt, aber nur 1–2 % der Fläche und nur im kurzen roten Blitz)
+  const pk = document.createElement('canvas'), px2 = pk.getContext('2d');
+  const tc = document.getElementById('fxt'), tx = tc ? tc.getContext('2d') : null;
+  const RED_MS = 5;   // roter Blitz: 5 × 40 ms = 0,2 s
+  function redOff() {   // Blitz vorbei: rote Pixel sofort weg, Malerei-Fenster weg
+    if (maskOn) { const md = mx.getImageData(0, 0, W, H).data; x.fillStyle = BG; for (let j = 0; j < W * H; j++) if (md[j * 4 + 3]) x.fillRect(j % W, (j / W) | 0, 1, 1); }
+    mx.clearRect(0, 0, W, H); maskOn = false; px2.clearRect(0, 0, W, H); if (tx) tx.clearRect(0, 0, tc.width, tc.height);
+  }
+  function patches() {   // ein bis drei Rechtecke, zusammen 1–2 % der Fläche
+    px2.clearRect(0, 0, W, H); px2.fillStyle = '#fff';
+    const n = 1 + Math.floor(rnd() * 3), area = W * H * (0.01 + rnd() * 0.01) / n;
+    for (let k = 0; k < n; k++) { const ar = 0.3 + rnd() * 3, w = Math.max(1, Math.round(Math.sqrt(area * ar))), h = Math.max(1, Math.round(area / w)); px2.fillRect(Math.floor(rnd() * (W - w)), Math.floor(rnd() * (H - h)), w, h); }
+  }
+  function drawPhoto() {
+    if (!tx) return; tx.clearRect(0, 0, tc.width, tc.height); if (!maskOn) return;
+    const L = TEX(), im = L.length ? L[texI % L.length] : null; if (!im || !im.naturalWidth) return;
+    const s = Math.max(tc.width / im.naturalWidth, tc.height / im.naturalHeight) * texS, dw = im.naturalWidth * s, dh = im.naturalHeight * s;
+    tx.globalCompositeOperation = 'source-over'; tx.drawImage(im, -(dw - tc.width) * texX, -(dh - tc.height) * texY, dw, dh);
+    tx.globalCompositeOperation = 'destination-in'; tx.imageSmoothingEnabled = false; tx.drawImage(pk, 0, 0, tc.width, tc.height); tx.globalCompositeOperation = 'source-over';
+  }
   let texI = 0, texS = 1, texX = 0, texY = 0, maskOn = false, redHold = 0;   // redHold: wie lange ein roter Moment stehen bleibt (in 40-ms-Schritten)
   let W = 80, H = 80;
-  const clear = () => { x.fillStyle = BG; x.fillRect(0, 0, W, H); if (redHold > 0) return; mx.clearRect(0, 0, W, H); maskOn = false; };
+  const clear = () => { x.fillStyle = BG; x.fillRect(0, 0, W, H); if (redHold > 0) return; mx.clearRect(0, 0, W, H); maskOn = false; px2.clearRect(0, 0, W, H); if (tx) tx.clearRect(0, 0, tc.width, tc.height); };
   const pickTex = () => { texI = Math.floor(rnd() * 2); texS = 1 + rnd() * 0.6; texX = rnd(); texY = rnd(); sampleTex(); };
   // Rot als Interpretation der Malerei: die gemalte Textur (js/pigment.js) wird nur gelesen (hell/dunkel, Struktur)
   // und in grobe Pixel mit vier Rottönen übersetzt, kein Bild, kein Fotorealismus
@@ -60,9 +80,10 @@
   }
 
   function size() {
+    if (tc) { const f = Math.min(1, 1100 / Math.max(innerWidth, innerHeight)); tc.width = Math.round(innerWidth * f); tc.height = Math.round(innerHeight * f); }
     const a = innerWidth / Math.max(1, innerHeight);
     if (a >= 1) { W = 96; H = Math.max(24, Math.round(96 / a)); } else { H = 96; W = Math.max(24, Math.round(96 * a)); }
-    cv.width = W; cv.height = H; mk.width = W; mk.height = H;
+    cv.width = W; cv.height = H; mk.width = W; mk.height = H; pk.width = W; pk.height = H;
     clear();
   }
   size(); addEventListener('resize', size);
@@ -86,7 +107,7 @@
     flash = Math.min(4, STEP);
     const k = 1 + Math.floor(rnd() * 3);
     if (red) redHold = 0;
-    clear(); const so = Math.floor(rnd() * 97); if (red) { pickTex(); mx.clearRect(0, 0, W, H); mx.fillStyle = '#fff'; redHold = 12; }
+    clear(); const so = Math.floor(rnd() * 97); if (red) { pickTex(); patches(); mx.clearRect(0, 0, W, H); mx.fillStyle = '#fff'; redHold = RED_MS; }
     for (let y = 0; y < H; y++) for (let i = 0; i < W; i++) {
       if (red && ((i >> k) * 7 + (y >> k) * 13 + so) % 9 < 2) { x.fillStyle = PAL[4]; x.fillRect(i, y, 1, 1); mx.fillRect(i, y, 1, 1); maskOn = true; continue; }   // ganze Felder: dort die Malerei
       const v = ((i >> k) + (y >> k) + Math.floor(rnd() * 2)) % 4;
@@ -116,7 +137,7 @@
   }
   function decay() {
     if (flash > 0 && --flash === 0) clear();
-    if (redHold > 0 && --redHold === 0) { mx.clearRect(0, 0, W, H); maskOn = false; }
+    if (redHold > 0 && --redHold === 0) redOff();
     for (const s of slices) { const d = x.getImageData(0, s.y, W, s.h); x.putImageData(d, s.dx, s.y); if (maskOn) { const m = mx.getImageData(0, s.y, W, s.h); mx.clearRect(0, s.y, W, s.h); mx.putImageData(m, s.dx, s.y); } s.dx = Math.round(s.dx * 0.5); }
     slices = slices.filter(s => s.dx !== 0);
     for (const b of blocks) { const on = b.life % 2; x.fillStyle = PAL[on ? b.c : 0]; x.fillRect(b.x, b.y, b.w, b.h); if (b.c === 4) { if (on) { mx.fillStyle = '#fff'; mx.fillRect(b.x, b.y, b.w, b.h); maskOn = true; } else mx.clearRect(b.x, b.y, b.w, b.h); } b.life--; }
@@ -126,7 +147,7 @@
       for (let i = 0; i < p.length; i += 4) for (let c = 0; c < 3; c++) p[i + c] = 16 + (239 - p[i + c]) * DIM;   // invertieren, ebenfalls auf 90 %
       x.putImageData(d, 0, 0); inv--;
     }
-    drawTex();
+    drawTex(); drawPhoto();
   }
 
   // eigener Rhythmus: Schritte in Karussell-Bildern (40 ms)

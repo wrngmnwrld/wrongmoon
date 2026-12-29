@@ -25,8 +25,11 @@
     let T = 0, first = -1, firstEnd = -1, until = -1, lastBeat = -1, bStart = 0, bBeats = 2, lastStep = -1, wasOn = false;
     const P = []; for (let i = 0; i < 300; i++) P.push({ x: rnd() * W, y: rnd() * H, z: 0.25 + rnd() * 0.75, ph: rnd() * 6.28, vx: (rnd() - 0.5) * 0.04, vy: (rnd() - 0.5) * 0.04 });
     const mk = document.createElement('canvas'); mk.width = W; mk.height = H; const mx = mk.getContext('2d');   // Maske: wo Rot fällt, scheint die Malerei durch
-    const o = { cv, mk, forceRed: 1, hitsOn: 0, redHold: 0, maskOn: false, tex: [0, 1, 0, 0], tilt: 0, tx: 0, kick: false, px: -1, py: -1, pv: 0 };
-    const clear = () => { x.fillStyle = BG; x.fillRect(0, 0, W, H); if (o.redHold > 0) return; mx.clearRect(0, 0, W, H); o.maskOn = false; };
+    const pk = document.createElement('canvas'); pk.width = W; pk.height = H; const pg = pk.getContext('2d');   // Malerei-Fenster: 1–2 % der Fläche
+    function patches() { pg.clearRect(0, 0, W, H); pg.fillStyle = '#fff'; const n = 1 + Math.floor(rnd() * 3), area = W * H * (0.01 + rnd() * 0.01) / n; for (let k = 0; k < n; k++) { const ar = 0.3 + rnd() * 3, w = Math.max(1, Math.round(Math.sqrt(area * ar))), h = Math.max(1, Math.round(area / w)); pg.fillRect(Math.floor(rnd() * (W - w)), Math.floor(rnd() * (H - h)), w, h); } }
+    function redOff() { if (o.maskOn) { const md = mx.getImageData(0, 0, W, H).data; x.fillStyle = BG; for (let j = 0; j < W * H; j++) if (md[j * 4 + 3]) x.fillRect(j % W, (j / W) | 0, 1, 1); } mx.clearRect(0, 0, W, H); o.maskOn = false; pg.clearRect(0, 0, W, H); }
+    const o = { cv, mk, pk, forceRed: 1, hitsOn: 0, redHold: 0, maskOn: false, tex: [0, 1, 0, 0], tilt: 0, tx: 0, kick: false, px: -1, py: -1, pv: 0 };
+    const clear = () => { x.fillStyle = BG; x.fillRect(0, 0, W, H); if (o.redHold > 0) return; mx.clearRect(0, 0, W, H); o.maskOn = false; if (typeof pg !== 'undefined') pg.clearRect(0, 0, W, H); };
     const pickTex = () => { o.tex = [Math.floor(rnd() * 2), 1 + rnd() * 0.6, rnd(), rnd()]; sampleTex(); };
     // Rot als Interpretation der Malerei: Textur nur gelesen und in grobe Pixel mit vier Rottönen übersetzt (wie js/fx.js)
     const RAMP = ['#1a0e10', '#3a1b1b', '#8c1c22', '#bf2f2c'], sm = document.createElement('canvas'), sg = sm.getContext('2d'); sm.width = W; sm.height = H;
@@ -46,7 +49,7 @@
     }
     const pick = () => { prime = rnd() < 0.2; STEP = prime ? PRIME[Math.floor(rnd() * 4)] : EVEN[Math.floor(rnd() * 4)]; };
     const pickBeats = () => { prime = rnd() < 0.2; bBeats = prime ? [3, 5][Math.floor(rnd() * 2)] : [1, 2, 2, 4][Math.floor(rnd() * 4)]; };
-    function hitA() { const red = rnd() < RED || (o.forceRed > 0 && ++o.hitsOn >= 3 && o.forceRed--); flash = Math.min(4, STEP); const k = 1 + Math.floor(rnd() * 3); if (red) o.redHold = 0; clear(); const so = Math.floor(rnd() * 97); if (red) { pickTex(); mx.clearRect(0, 0, W, H); mx.fillStyle = '#fff'; o.redHold = 12; } for (let y = 0; y < H; y++) for (let i = 0; i < W; i++) { if (red && ((i >> k) * 7 + (y >> k) * 13 + so) % 9 < 2) { x.fillStyle = PAL[4]; x.fillRect(i, y, 1, 1); mx.fillRect(i, y, 1, 1); o.maskOn = true; continue; } const v = ((i >> k) + (y >> k) + Math.floor(rnd() * 2)) % 4; if (bayer[y & 3][i & 3] < v * 4) { x.fillStyle = PAL[v]; x.fillRect(i, y, 1, 1); } } }
+    function hitA() { const red = rnd() < RED || (o.forceRed > 0 && ++o.hitsOn >= 3 && o.forceRed--); flash = Math.min(4, STEP); const k = 1 + Math.floor(rnd() * 3); if (red) o.redHold = 0; clear(); const so = Math.floor(rnd() * 97); if (red) { pickTex(); patches(); mx.clearRect(0, 0, W, H); mx.fillStyle = '#fff'; o.redHold = 5; } for (let y = 0; y < H; y++) for (let i = 0; i < W; i++) { if (red && ((i >> k) * 7 + (y >> k) * 13 + so) % 9 < 2) { x.fillStyle = PAL[4]; x.fillRect(i, y, 1, 1); mx.fillRect(i, y, 1, 1); o.maskOn = true; continue; } const v = ((i >> k) + (y >> k) + Math.floor(rnd() * 2)) % 4; if (bayer[y & 3][i & 3] < v * 4) { x.fillStyle = PAL[v]; x.fillRect(i, y, 1, 1); } } }
     function hitB() {
       const red = rnd() < RED; if (red) pickTex();
       slices = []; for (let i = 0, n = 3 + Math.floor(rnd() * 5); i < n; i++) slices.push({ y: Math.floor(rnd() * H), h: 1 + Math.floor(rnd() * 6), dx: Math.floor((rnd() - 0.5) * 24 + Math.sin(o.tx * Math.PI / 180) * 24) });
@@ -56,7 +59,7 @@
     function hit(B, s) { const a = B.a.includes(s), b = B.b.includes(s); if (a && b) { hitA(); hitB(); crash(); } else if (a) hitA(); else if (b) hitB(); }
     function decay() {
       if (flash > 0 && --flash === 0) clear();
-      if (o.redHold > 0 && --o.redHold === 0) { mx.clearRect(0, 0, W, H); o.maskOn = false; }
+      if (o.redHold > 0 && --o.redHold === 0) redOff();
       for (const s of slices) { const d = x.getImageData(0, s.y, W, s.h); x.putImageData(d, s.dx, s.y); if (o.maskOn) { const m = mx.getImageData(0, s.y, W, s.h); mx.clearRect(0, s.y, W, s.h); mx.putImageData(m, s.dx, s.y); } s.dx = Math.round(s.dx * 0.5); }
       slices = slices.filter(s => s.dx !== 0);
       for (const b of blocks) { const on = b.life % 2; x.fillStyle = PAL[on ? b.c : 0]; x.fillRect(b.x, b.y, b.w, b.h); if (b.c === 4) { if (on) { mx.fillStyle = '#fff'; mx.fillRect(b.x, b.y, b.w, b.h); o.maskOn = true; } else mx.clearRect(b.x, b.y, b.w, b.h); } b.life--; }
@@ -116,10 +119,18 @@
   }
 
   let fxLayer = null;   // Glitch-Ebene hinter dem Logo (das FX-Objekt; nur gesetzt, wenn der Glitch läuft)
+  const tmp = document.createElement('canvas'); tmp.width = 1080; tmp.height = 1920; const tg = tmp.getContext('2d');
   function draw(fi, a) {
     g.fillStyle = '#101010'; g.fillRect(0, 0, 1080, 1920);
     if (fxLayer) {
       g.imageSmoothingEnabled = false; g.drawImage(fxLayer.cv, 0, 0, 1080, 1920); g.imageSmoothingEnabled = true;
+      const L = window.WM_TEX || [], im = L.length ? L[fxLayer.tex[0] % L.length] : null;
+      if (fxLayer.maskOn && im && im.naturalWidth) {   // kleines Fenster in die Malerei (1–2 %), nur im roten Blitz
+        const [, sc, ox, oy] = fxLayer.tex, s = Math.max(1080 / im.naturalWidth, 1920 / im.naturalHeight) * sc, dw = im.naturalWidth * s, dh = im.naturalHeight * s;
+        tg.globalCompositeOperation = 'source-over'; tg.clearRect(0, 0, 1080, 1920); tg.drawImage(im, -(dw - 1080) * ox, -(dh - 1920) * oy, dw, dh);
+        tg.globalCompositeOperation = 'destination-in'; tg.imageSmoothingEnabled = false; tg.drawImage(fxLayer.pk, 0, 0, 1080, 1920); tg.globalCompositeOperation = 'source-over';
+        g.drawImage(tmp, 0, 0);
+      }
     }
     if (fi) { if (fxLayer) g.globalCompositeOperation = 'lighten'; g.drawImage(fi, 0, 420, 1080, 1080); g.globalCompositeOperation = 'source-over'; }
     g.globalAlpha = a; g.fillStyle = '#fff'; g.textAlign = 'center';
