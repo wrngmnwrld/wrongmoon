@@ -16,7 +16,7 @@
   // ---- Glitch und Bit-Staub (gleiches Prinzip wie js/fx.js auf der Seite), gezeichnet in eine kleine Ebene ----
   function makeFX(info) {
     const W = 54, H = 96, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d');
-    const PAL = ['#101010', '#2b2b2f', '#65656c', '#b6b6bb'], DIM = 0.9, BG = PAL[0];
+    const PAL = ['#101010', '#2b2b2f', '#65656c', '#b6b6bb', '#b3262c'], DIM = 0.9, BG = PAL[0], RED = 0.02;   // [4] = Rot, in 2 % der Treffer statt des hellsten Tons
     let seed = Math.floor(Math.random() * 1e6) + 1; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
     const BARS = [{ a: [0, 3], b: [0, 2, 4], len: 6 }, { a: [0, 3], b: [0, 2, 4], len: 6 }, { a: [0, 4, 8], b: [0, 3, 6, 9], len: 12 }];
     const EVEN = [3, 4, 6, 8], PRIME = [5, 7, 11, 13], bayer = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
@@ -28,10 +28,11 @@
     const clear = () => { x.fillStyle = BG; x.fillRect(0, 0, W, H); };
     const pick = () => { prime = rnd() < 0.2; STEP = prime ? PRIME[Math.floor(rnd() * 4)] : EVEN[Math.floor(rnd() * 4)]; };
     const pickBeats = () => { prime = rnd() < 0.2; bBeats = prime ? [3, 5][Math.floor(rnd() * 2)] : [1, 2, 2, 4][Math.floor(rnd() * 4)]; };
-    function hitA() { flash = Math.min(4, STEP); const k = 1 + Math.floor(rnd() * 3); clear(); for (let y = 0; y < H; y++) for (let i = 0; i < W; i++) { const v = ((i >> k) + (y >> k) + Math.floor(rnd() * 2)) % 4; if (bayer[y & 3][i & 3] < v * 4) { x.fillStyle = PAL[v]; x.fillRect(i, y, 1, 1); } } }
+    function hitA() { const red = rnd() < RED; flash = Math.min(4, STEP); const k = 1 + Math.floor(rnd() * 3); clear(); for (let y = 0; y < H; y++) for (let i = 0; i < W; i++) { const v = ((i >> k) + (y >> k) + Math.floor(rnd() * 2)) % 4; if (bayer[y & 3][i & 3] < v * 4) { x.fillStyle = PAL[red && v === 3 ? 4 : v]; x.fillRect(i, y, 1, 1); } } }
     function hitB() {
+      const red = rnd() < RED;
       slices = []; for (let i = 0, n = 3 + Math.floor(rnd() * 5); i < n; i++) slices.push({ y: Math.floor(rnd() * H), h: 1 + Math.floor(rnd() * 6), dx: Math.floor((rnd() - 0.5) * 24) });
-      blocks = []; for (let i = 0, n = 2 + Math.floor(rnd() * 4); i < n; i++) { const s = 4 * (1 + Math.floor(rnd() * 3)); blocks.push({ x: Math.floor(rnd() * W / 4) * 4, y: Math.floor(rnd() * H / 4) * 4, w: s, h: s * (1 + Math.floor(rnd() * 2)), c: 1 + Math.floor(rnd() * 3), life: Math.min(STEP, 3 + Math.floor(rnd() * 4)) }); }
+      blocks = []; for (let i = 0, n = 2 + Math.floor(rnd() * 4); i < n; i++) { const s = 4 * (1 + Math.floor(rnd() * 3)); blocks.push({ x: Math.floor(rnd() * W / 4) * 4, y: Math.floor(rnd() * H / 4) * 4, w: s, h: s * (1 + Math.floor(rnd() * 2)), c: (k => red && k === 3 ? 4 : k)(1 + Math.floor(rnd() * 3)), life: Math.min(STEP, 3 + Math.floor(rnd() * 4)) }); }
     }
     function crash() { inv = prime ? 4 : 3; for (let i = 0, n = prime ? 50 : 30; i < n; i++) { x.fillStyle = PAL[Math.floor(rnd() * 4)]; x.fillRect(Math.floor(rnd() * W / 2) * 2, Math.floor(rnd() * H), Math.floor(rnd() * 18), 1 + Math.floor(rnd() * 3)); } }
     function hit(B, s) { const a = B.a.includes(s), b = B.b.includes(s); if (a && b) { hitA(); hitB(); crash(); } else if (a) hitA(); else if (b) hitB(); }

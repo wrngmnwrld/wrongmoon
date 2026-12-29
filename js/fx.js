@@ -15,7 +15,8 @@
   const BPM = window.WM_BPM || {};
   const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const DIM = 0.9;   // Helligkeit des Glitch: 90 % vom Original
-  const PAL = ['#101010', '#2b2b2f', '#65656c', '#b6b6bb'];   // Original #101010 #2e2e32 #6e6e76 #c8c8ce, auf 90 % abgedunkelt
+  const PAL = ['#101010', '#2b2b2f', '#65656c', '#b6b6bb', '#b3262c'];   // Original #101010 #2e2e32 #6e6e76 #c8c8ce, auf 90 % abgedunkelt; [4] = Rot
+  const RED = 0.02;   // in 2 % der Treffer ersetzt Rot den hellsten Ton (nie flächig, nie im Crash)
   const BG = PAL[0];
   let W = 80, H = 80;
   const clear = () => { x.fillStyle = BG; x.fillRect(0, 0, W, H); };
@@ -41,21 +42,23 @@
   const bayer = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
   let flash = 0, slices = [], blocks = [], inv = 0;
   function hitA() {
+    const red = rnd() < RED;
     flash = Math.min(4, STEP);
     const k = 1 + Math.floor(rnd() * 3);
     clear();
     for (let y = 0; y < H; y++) for (let i = 0; i < W; i++) {
       const v = ((i >> k) + (y >> k) + Math.floor(rnd() * 2)) % 4;
-      if (bayer[y & 3][i & 3] < v * 4) { x.fillStyle = PAL[v]; x.fillRect(i, y, 1, 1); }
+      if (bayer[y & 3][i & 3] < v * 4) { x.fillStyle = PAL[red && v === 3 ? 4 : v]; x.fillRect(i, y, 1, 1); }
     }
   }
   function hitB() {
+    const red = rnd() < RED;
     slices = [];
     for (let i = 0, n = 3 + Math.floor(rnd() * 5); i < n; i++) slices.push({ y: Math.floor(rnd() * H), h: 1 + Math.floor(rnd() * 6), dx: Math.floor((rnd() - 0.5) * 30) });
     blocks = [];
     for (let i = 0, n = 2 + Math.floor(rnd() * 4); i < n; i++) {
       const s = 4 * (1 + Math.floor(rnd() * 4));
-      blocks.push({ x: Math.floor(rnd() * W / 4) * 4, y: Math.floor(rnd() * H / 4) * 4, w: s, h: s * (1 + Math.floor(rnd() * 2)), c: 1 + Math.floor(rnd() * 3), life: Math.min(STEP, 3 + Math.floor(rnd() * 4)) });
+      blocks.push({ x: Math.floor(rnd() * W / 4) * 4, y: Math.floor(rnd() * H / 4) * 4, w: s, h: s * (1 + Math.floor(rnd() * 2)), c: (k => red && k === 3 ? 4 : k)(1 + Math.floor(rnd() * 3)), life: Math.min(STEP, 3 + Math.floor(rnd() * 4)) });
     }
   }
   function crash() {

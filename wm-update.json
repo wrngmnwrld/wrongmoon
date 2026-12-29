@@ -1,6 +1,6 @@
 {
  "site": "all",
- "version": "2026-12-29c",
+ "version": "2026-12-29d",
  "files": {
   "js/lufs.js": "c1712d4ef0dc944c762b001a13314b6c3f19601d9e7381160923f48b072d0b90",
   "wm/update.php": "e484c10300e301ea194160fa7d8583d721203d86282aa69c95dcd288c55e92ec",
@@ -15,7 +15,7 @@
   "air.php": "069370aae11b728ebb9ca912da89bf9ef504e7ec23864165dbe06764fe2e42fe",
   "liste.php": "a6d8220d313b89180d20ed34d645aa248f06ef9214bf39b930ca714c4be9c948",
   "wm/story.php": "c0c51331d58d5b58253e5ffea5110ace049c0f5fac8a7f604a59743b3e94c222",
-  "js/story.js": "48c57c76617fce808af454a6b9423d1564bb70a6c897b21b06365c6ef440ad17",
+  "js/story.js": "cab8d6de9dfe95a14cc4e303c38d245a8d4e887f11eee014586c167ec9fbfdf4",
   "share.php": "ccfd302d2406ea56268275f3e8320d184b98b1799cf994b0da998f515c708bb9",
   "robots.txt": "0af2d3dd95cd6110d0188ec96d0a67cabf84eb3c1551a5102796e02bbae7dcd6",
   "sitemap.xml": "4d384e5f6a60983e9d87cd519ae460170eb3024f9f26dee2abb4862feb949801",
@@ -23,6 +23,6 @@
   "wm/plus.php": "9c63da9434e95bb5473af4a4bbe8c6a72217f5dd317b9ac0065c1f78db04dc1d",
   "js/admin-plus.js": "63f9e83633f981389e1fe52208640442e6be8e3be2c5bd8e7fe073da73c705dd",
   "wm/lib.php": "ab8a71b563a8085dd56e6ed2fb415aac31b99b3fb2c3018b15d6c6f6660c57fa",
-  "js/fx.js": "9981a69cc04195efa62e7d817d64bc534ad10d6e34d9cf1cb14137300e343711"
+  "js/fx.js": "bd9898911e63b2117788592ff23e96d37cea445dc6947694a0a81f37c6471cd4"
  }
 }
