@@ -27,7 +27,23 @@
     const mk = document.createElement('canvas'); mk.width = W; mk.height = H; const mx = mk.getContext('2d');   // Maske: wo Rot fällt, scheint die Malerei durch
     const o = { cv, mk, forceRed: 1, hitsOn: 0, redHold: 0, maskOn: false, tex: [0, 1, 0, 0], tilt: 0, tx: 0, kick: false, px: -1, py: -1, pv: 0 };
     const clear = () => { x.fillStyle = BG; x.fillRect(0, 0, W, H); if (o.redHold > 0) return; mx.clearRect(0, 0, W, H); o.maskOn = false; };
-    const pickTex = () => { o.tex = [Math.floor(rnd() * 2), 1 + rnd() * 0.4, rnd(), rnd()]; };
+    const pickTex = () => { o.tex = [Math.floor(rnd() * 2), 1 + rnd() * 0.6, rnd(), rnd()]; sampleTex(); };
+    // Rot als Interpretation der Malerei: Textur nur gelesen und in grobe Pixel mit vier Rottönen übersetzt (wie js/fx.js)
+    const RAMP = ['#1a0e10', '#3a1b1b', '#8c1c22', '#bf2f2c'], sm = document.createElement('canvas'), sg = sm.getContext('2d'); sm.width = W; sm.height = H;
+    let tl = null;
+    function sampleTex() {
+      tl = new Float32Array(W * H); const L = window.WM_TEX || [], im = L.length ? L[o.tex[0] % L.length] : null;
+      if (!im || !im.naturalWidth) { for (let i = 0; i < tl.length; i++) tl[i] = rnd(); return; }
+      const [, sc, ox, oy] = o.tex, s = Math.max(W / im.naturalWidth, H / im.naturalHeight) * sc, dw = im.naturalWidth * s, dh = im.naturalHeight * s;
+      sg.clearRect(0, 0, W, H); sg.drawImage(im, -(dw - W) * ox, -(dh - H) * oy, dw, dh);
+      const d = sg.getImageData(0, 0, W, H).data; let lo = 1e9, hi = -1e9;
+      for (let i = 0; i < tl.length; i++) { const v = d[i * 4] * 0.5 + d[i * 4 + 1] * 0.3 + d[i * 4 + 2] * 0.2; tl[i] = v; if (v < lo) lo = v; if (v > hi) hi = v; }
+      const r = Math.max(1, hi - lo); for (let i = 0; i < tl.length; i++) tl[i] = (tl[i] - lo) / r;
+    }
+    function stampRed() {
+      if (!o.maskOn || !tl) return; const md = mx.getImageData(0, 0, W, H).data;
+      for (let y = 0; y < H; y++) for (let i = 0; i < W; i++) { const j = y * W + i; if (!md[j * 4 + 3]) continue; const lv = Math.max(0, Math.min(3, Math.floor(tl[j] * 3.99 + (bayer[y & 3][i & 3] / 16 - 0.5) * 1.2))); x.fillStyle = RAMP[lv]; x.fillRect(i, y, 1, 1); }
+    }
     const pick = () => { prime = rnd() < 0.2; STEP = prime ? PRIME[Math.floor(rnd() * 4)] : EVEN[Math.floor(rnd() * 4)]; };
     const pickBeats = () => { prime = rnd() < 0.2; bBeats = prime ? [3, 5][Math.floor(rnd() * 2)] : [1, 2, 2, 4][Math.floor(rnd() * 4)]; };
     function hitA() { const red = rnd() < RED || (o.forceRed > 0 && ++o.hitsOn >= 3 && o.forceRed--); flash = Math.min(4, STEP); const k = 1 + Math.floor(rnd() * 3); if (red) o.redHold = 0; clear(); const so = Math.floor(rnd() * 97); if (red) { pickTex(); mx.clearRect(0, 0, W, H); mx.fillStyle = '#fff'; o.redHold = 12; } for (let y = 0; y < H; y++) for (let i = 0; i < W; i++) { if (red && ((i >> k) * 7 + (y >> k) * 13 + so) % 9 < 2) { x.fillStyle = PAL[4]; x.fillRect(i, y, 1, 1); mx.fillRect(i, y, 1, 1); o.maskOn = true; continue; } const v = ((i >> k) + (y >> k) + Math.floor(rnd() * 2)) % 4; if (bayer[y & 3][i & 3] < v * 4) { x.fillStyle = PAL[v]; x.fillRect(i, y, 1, 1); } } }
@@ -46,6 +62,7 @@
       for (const b of blocks) { const on = b.life % 2; x.fillStyle = PAL[on ? b.c : 0]; x.fillRect(b.x, b.y, b.w, b.h); if (b.c === 4) { if (on) { mx.fillStyle = '#fff'; mx.fillRect(b.x, b.y, b.w, b.h); o.maskOn = true; } else mx.clearRect(b.x, b.y, b.w, b.h); } b.life--; }
       blocks = blocks.filter(b => b.life > 0);
       if (inv > 0) { const d = x.getImageData(0, 0, W, H), p = d.data; for (let i = 0; i < p.length; i += 4) for (let k = 0; k < 3; k++) p[i + k] = 16 + (239 - p[i + k]) * DIM; x.putImageData(d, 0, 0); inv--; }
+      stampRed();
     }
     function dust(dt) {
       x.fillStyle = 'rgba(16,16,16,' + (0.55 - T * 0.35) + ')'; x.fillRect(0, 0, W, H);
@@ -99,19 +116,10 @@
   }
 
   let fxLayer = null;   // Glitch-Ebene hinter dem Logo (das FX-Objekt; nur gesetzt, wenn der Glitch läuft)
-  const TEX = () => window.WM_TEX || [];   // digital gemalte Texturen aus js/pigment.js
-  const tmp = document.createElement('canvas'); tmp.width = 1080; tmp.height = 1920; const tg = tmp.getContext('2d');
   function draw(fi, a) {
     g.fillStyle = '#101010'; g.fillRect(0, 0, 1080, 1920);
     if (fxLayer) {
       g.imageSmoothingEnabled = false; g.drawImage(fxLayer.cv, 0, 0, 1080, 1920); g.imageSmoothingEnabled = true;
-      const L = TEX(), im = L.length ? L[fxLayer.tex[0] % L.length] : null;
-      if (fxLayer.maskOn && im && im.naturalWidth) {   // die roten Pixel zeigen die Textur der Malerei
-        const [, sc, ox, oy] = fxLayer.tex, s = Math.max(1080 / im.naturalWidth, 1920 / im.naturalHeight) * sc, dw = im.naturalWidth * s, dh = im.naturalHeight * s;
-        tg.globalCompositeOperation = 'source-over'; tg.clearRect(0, 0, 1080, 1920); tg.drawImage(im, -(dw - 1080) * ox, -(dh - 1920) * oy, dw, dh);
-        tg.globalCompositeOperation = 'destination-in'; tg.imageSmoothingEnabled = false; tg.drawImage(fxLayer.mk, 0, 0, 1080, 1920); tg.globalCompositeOperation = 'source-over';
-        g.drawImage(tmp, 0, 0);
-      }
     }
     if (fi) { if (fxLayer) g.globalCompositeOperation = 'lighten'; g.drawImage(fi, 0, 420, 1080, 1080); g.globalCompositeOperation = 'source-over'; }
     g.globalAlpha = a; g.fillStyle = '#fff'; g.textAlign = 'center';
