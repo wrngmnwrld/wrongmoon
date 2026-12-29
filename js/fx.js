@@ -8,7 +8,8 @@
 (() => {
   const cv = document.getElementById('fx');
   if (!cv) return;
-  const MODE = cv.dataset.mode === 'click' ? 'click' : 'carousel';
+  const MODE = cv.dataset.mode === 'click' || cv.dataset.mode === 'dust' ? 'click' : 'carousel';
+  const DUST = cv.dataset.mode === 'dust';   // Testseite: Bit-Staub als Spannungsfeld statt festem Blitz-Zeitplan
   const x = cv.getContext('2d');
   const body = document.body, audio = document.getElementById('audio');
   const BPM = window.WM_BPM || {};
@@ -92,7 +93,7 @@
   // im Tempo des Tracks: ein Takt dauert 1, 2 oder 4 Schläge, ab und zu 3 oder 5 (der Stolperer); folgt der Abspielzeit
   let bStart = 0, bBeats = 2, lastStep = -1, curId = '';
   const pickBeats = () => { prime = rnd() < 0.2; bBeats = prime ? [3, 5][Math.floor(rnd() * 2)] : [1, 2, 2, 4][Math.floor(rnd() * 4)]; };
-  function resetMusic() { sched = []; wasOn = false; bar = 0; step = 0; cnt = 0; bStart = 0; lastStep = -1; pick(); pickBeats(); clear(); slices = []; blocks = []; inv = 0; flash = 0; }
+  function resetMusic() { if (DUST) dustReset(); sched = []; wasOn = false; bar = 0; step = 0; cnt = 0; bStart = 0; lastStep = -1; pick(); pickBeats(); clear(); slices = []; blocks = []; inv = 0; flash = 0; }
   function hitMusic(info) {   // läuft bei jedem Bildaufbau, damit die Treffer genau auf dem Schlag sitzen
     const bl = 60 / info[0], pos = (audio.currentTime - info[1]) / bl;
     if (pos >= 0) {
@@ -120,6 +121,78 @@
     return false;
   }
 
+
+  // Bit-Staub (Modus „dust“, Testseite wrongmoon.net): ferner Staub als Spannungsfeld, das im Takt in Glitches ausbricht.
+  // Spannung steigt mit der Zeit, mit Kippen, schnellem Ziehen, nachts und bei Wiederkehr; Schütteln bricht sofort aus.
+  const DP = [];
+  let T = 0, firstAt = -1, firstEnd = -1, burstUntil = -1, lastT = 0, lastBeat = -1, kick = false;
+  let tiltX = 0, tiltY = 0, ptrX = -1, ptrY = -1, ptrV = 0, boost = 1;
+  if (DUST) {
+    try { const h = new Date().getHours(); if (h >= 22 || h < 6) boost *= 1.5; const dv = JSON.parse(localStorage.getItem('wm_dev') || '{}'); boost *= 1 + Math.min(20, dv.full || 0) * 0.03; } catch (e) {}
+    for (let i = 0; i < 520; i++) DP.push({ x: rnd() * 96, y: rnd() * 96, z: 0.25 + rnd() * 0.75, ph: rnd() * 6.28, vx: (rnd() - 0.5) * 0.04, vy: (rnd() - 0.5) * 0.04 });
+    // Kippen und Schütteln (iPhone/iPad fragen beim ersten Tippen einmal nach Erlaubnis)
+    let asked = false;
+    addEventListener('click', () => {
+      if (asked) return; asked = true;
+      try { if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') DeviceOrientationEvent.requestPermission().catch(() => {}); } catch (e) {}
+      try { if (window.DeviceMotionEvent && typeof DeviceMotionEvent.requestPermission === 'function') DeviceMotionEvent.requestPermission().catch(() => {}); } catch (e) {}
+    });
+    addEventListener('deviceorientation', e => { if (e.gamma != null) { tiltX = Math.max(-45, Math.min(45, e.gamma)); tiltY = Math.max(-45, Math.min(45, (e.beta || 45) - 45)); } });
+    let la = null;
+    addEventListener('devicemotion', e => {
+      const a = e.accelerationIncludingGravity; if (!a || a.x == null) return;
+      if (la && Math.abs(a.x - la.x) + Math.abs(a.y - la.y) + Math.abs(a.z - la.z) > 24) kick = true;
+      la = { x: a.x, y: a.y, z: a.z };
+    });
+    // Finger ziehen oder Maus: Staub sammelt sich, schnelle Bewegung erhöht die Spannung
+    const ptr = e => {
+      if (!body.classList.contains('stopped')) return;
+      const nx = e.clientX / innerWidth * W, ny = e.clientY / innerHeight * H;
+      if (ptrX >= 0) ptrV += Math.min(20, Math.hypot(nx - ptrX, ny - ptrY));
+      ptrX = nx; ptrY = ny;
+    };
+    addEventListener('pointerdown', ptr); addEventListener('pointermove', e => { if (e.pointerType === 'mouse' || e.buttons) ptr(e); });
+    ['pointerup', 'pointercancel', 'pointerleave', 'blur'].forEach(ev => addEventListener(ev, () => { ptrX = ptrY = -1; }));
+  }
+  function dustReset() { T = 0; firstAt = -1; firstEnd = -1; burstUntil = -1; lastT = 0; lastBeat = -1; kick = false; }
+  function dustOn(t, info) {
+    if (t < lastT - 1) burstUntil = -1;   // zurückgespult
+    lastT = t;
+    if (firstAt < 0) { firstAt = (info && info[2] > 0 ? info[2] : 0) + [2, 3][Math.floor(rnd() * 2)]; firstEnd = firstAt + [2, 3][Math.floor(rnd() * 2)]; }
+    if (t >= firstAt && t < firstEnd) return true;   // erster Ausbruch 2–3 s nach Musikstart
+    return t < burstUntil;
+  }
+  function erupt(t, info) {
+    const bl = info && info[0] > 0 ? 60 / info[0] : 0;
+    let end = t + [2, 3, 5][Math.floor(rnd() * 3)];
+    if (bl) end = info[1] + Math.round((end - info[1]) / bl) * bl;
+    burstUntil = Math.max(t + 1, end); T = 0.08;
+  }
+  function dustTick(info) {
+    const t = audio.currentTime, dt = 0.04, bpm = info && info[0] > 0 ? info[0] : 0;
+    const bi = bpm ? Math.floor((t - info[1]) * bpm / 60) : Math.floor(t / 0.5), onBeat = bi !== lastBeat; lastBeat = bi;
+    const tiltAmt = Math.min(1, (Math.abs(tiltX) + Math.abs(tiltY)) / 60);
+    T = Math.min(1, T + dt * (0.018 + tiltAmt * 0.06) * boost + ptrV * 0.004); ptrV *= 0.85;
+    if (t > firstEnd && (kick || (onBeat && rnd() < Math.pow(T, 3) * 0.35))) { kick = false; erupt(t, info); return; }
+    kick = false;
+    x.fillStyle = 'rgba(16,16,16,' + (0.55 - T * 0.35) + ')'; x.fillRect(0, 0, W, H);
+    const tx = Math.sin(tiltX * Math.PI / 180) * 0.25, ty = Math.sin(tiltY * Math.PI / 180) * 0.15, jit = T * T * 1.6;
+    for (const p of DP) {
+      p.ph += dt * (1 + T * 6);
+      let ax = 0, ay = 0;
+      if (ptrX >= 0) { const dx = ptrX - p.x, dy = ptrY - p.y, d2 = dx * dx + dy * dy + 4; if (d2 < 900) { ax = dx / d2 * 1.2; ay = dy / d2 * 1.2; } }
+      p.vx = (p.vx + ax * dt * 4) * 0.96; p.vy = (p.vy + ay * dt * 4) * 0.96;
+      p.x += (p.vx + tx * p.z + 0.01) * dt * 25 * p.z + (rnd() - 0.5) * jit;
+      p.y += (p.vy + ty * p.z + 0.015) * dt * 25 * p.z + (rnd() - 0.5) * jit;
+      p.x = ((p.x % W) + W) % W; p.y = ((p.y % H) + H) % H;
+      if (p.z >= 0.35 + T * 0.65) continue;   // ferner Staub taucht erst mit wachsender Spannung auf
+      const tw = 0.5 + 0.5 * Math.sin(p.ph * 3); let g = 22 + p.z * (40 + T * 80) * tw; if (rnd() < T * 0.02) g = 180;
+      g = Math.round(16 + (g - 16) * DIM);
+      x.fillStyle = 'rgb(' + g + ',' + g + ',' + (g + 4) + ')'; x.fillRect(p.x | 0, p.y | 0, 1, 1);
+      if (T > 0.6 && rnd() < (T - 0.6) * 0.15) x.fillRect(p.x | 0, p.y | 0, 1 + Math.floor(rnd() * 4 * T), 1);
+    }
+  }
+
   function tick() {
     if (MODE === 'carousel') { tickFrames(); return; }
     const id = (audio && audio.dataset.id) || '';
@@ -138,13 +211,13 @@
       if (MODE === 'click') {
         const id = audio.dataset.id; if (id !== curId) { curId = id; resetMusic(); }
         const info = BPM[id];
-        on = burstAt(audio.currentTime, info);
+        on = DUST ? dustOn(audio.currentTime, info) : burstAt(audio.currentTime, info);
         if (on && !wasOn && info && info[0] > 0) { bStart = Math.floor((audio.currentTime - info[1]) * info[0] / 60); lastStep = -1; bar = 0; pickBeats(); }
         if (!on && wasOn) { clear(); slices = []; blocks = []; inv = 0; flash = 0; cnt = 0; step = 0; }   // Blitz vorbei: harter Schnitt, Logo steht wieder klar
         wasOn = on;
         if (on && info && info[0] > 0) hitMusic(info);
       }
-      if (on) { let g = 0; while (acc >= 40 && g < 4) { tick(); acc -= 40; g++; } if (acc > 200) acc = 0; } else acc = 0;
+      if (on || DUST) { let g = 0; while (acc >= 40 && g < 4) { if (on) tick(); else dustTick(BPM[curId]); acc -= 40; g++; } if (acc > 200) acc = 0; } else acc = 0;
     } else acc = 0;
     requestAnimationFrame(loop);
   }

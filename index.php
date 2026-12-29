@@ -23,7 +23,7 @@ $icon = wm_brand_url('icon180') ?: wm_frame_url(0); $fav = wm_brand_url('icon32'
 $DESC = 'heard once. nowhere else.';
 $MAIN = preg_match('/^(www\.)?wrongmoon\.world$/i', $host) === 1;
 // 8-Bit-Glitch (js/fx.js): auf wrongmoon.net mit dem Karussell, auf wrongmoon.world erst hinter dem Standbild, wenn ein Track läuft
-$FXMODE = preg_match('/^(www\.)?wrongmoon\.net$/i', $host) === 1 ? 'carousel' : ($MAIN ? 'click' : '');
+$FXMODE = preg_match('/^(www\.)?wrongmoon\.net$/i', $host) === 1 ? 'carousel' : ($MAIN ? 'dust' : '');   // world: Bit-Staub als Spannungsfeld, Kippen, Schütteln (Modus 'click' = fester Blitz-Zeitplan)
 $FX = $FXMODE !== '';
 $ld = ['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => 'WRONG MOON', 'url' => 'https://wrongmoon.world/', 'description' => $DESC,
        'publisher' => ['@type' => 'Organization', 'name' => 'WRONG MOON', 'url' => 'https://wrongmoon.world/', 'logo' => $base . $icon,
@@ -63,6 +63,7 @@ $ld = ['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => 'WRON
   body.fxclick #fx{display:none}
   body.fxclick.stopped #fx{display:block}
   body.fxclick #still{mix-blend-mode:lighten}
+  body.fxdust{touch-action:none}
   video.stage{width:100%;height:100%;object-fit:cover;pointer-events:none;opacity:0;transition:opacity .3s}
   body.vidok #vid{opacity:1}
   body.novid #vid{display:none}
@@ -129,7 +130,7 @@ $ld = ['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => 'WRON
   .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 </style>
 </head>
-<body<?= $FX ? ' class="fx' . ($FXMODE === 'click' ? ' fxclick' : '') . '"' : '' ?>>
+<body<?= $FX ? ' class="fx' . ($FXMODE !== 'carousel' ? ' fxclick' : '') . ($FXMODE === 'dust' ? ' fxdust' : '') . '"' : '' ?>>
 <h1 class="sr">WRONG MOON</h1>
 <?php if ($FX): ?><canvas id="fx" data-mode="<?= $FXMODE ?>" aria-hidden="true"></canvas><?php endif; ?>
 <div id="gif" class="stage"></div>
@@ -580,7 +581,7 @@ $ld = ['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => 'WRON
   prefetch();
 })();
 </script>
-<?php if ($FXMODE === 'click'): $bpm = []; foreach (wm_tracks() as $tid => $tt) if (isset($tt['bpm_src'])) $bpm[(string)$tid] = [(float)($tt['bpm'] ?? 0), (float)($tt['beat0'] ?? 0), (float)($tt['start'] ?? 0)]; ?><script>window.WM_BPM = <?= json_encode((object)$bpm, JSON_HEX_TAG) ?>;</script><?php endif; ?>
+<?php if ($FXMODE === 'click' || $FXMODE === 'dust'): $bpm = []; foreach (wm_tracks() as $tid => $tt) if (isset($tt['bpm_src'])) $bpm[(string)$tid] = [(float)($tt['bpm'] ?? 0), (float)($tt['beat0'] ?? 0), (float)($tt['start'] ?? 0)]; ?><script>window.WM_BPM = <?= json_encode((object)$bpm, JSON_HEX_TAG) ?>;</script><?php endif; ?>
 <?php if ($FX): ?><script src="js/fx.js?v=<?= @filemtime(__DIR__ . '/js/fx.js') ?>" defer></script><?php endif; ?>
 </body>
 </html>
