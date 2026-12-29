@@ -25,21 +25,22 @@
     let T = 0, first = -1, firstEnd = -1, until = -1, lastBeat = -1, bStart = 0, bBeats = 2, lastStep = -1, wasOn = false;
     const P = []; for (let i = 0; i < 300; i++) P.push({ x: rnd() * W, y: rnd() * H, z: 0.25 + rnd() * 0.75, ph: rnd() * 6.28, vx: (rnd() - 0.5) * 0.04, vy: (rnd() - 0.5) * 0.04 });
     const mk = document.createElement('canvas'); mk.width = W; mk.height = H; const mx = mk.getContext('2d');   // Maske: wo Rot fällt, scheint die Malerei durch
-    const o = { cv, mk, maskOn: false, tex: [0, 1, 0, 0], tilt: 0, tx: 0, kick: false, px: -1, py: -1, pv: 0 };
-    const clear = () => { x.fillStyle = BG; x.fillRect(0, 0, W, H); mx.clearRect(0, 0, W, H); o.maskOn = false; };
+    const o = { cv, mk, forceRed: 1, hitsOn: 0, redHold: 0, maskOn: false, tex: [0, 1, 0, 0], tilt: 0, tx: 0, kick: false, px: -1, py: -1, pv: 0 };
+    const clear = () => { x.fillStyle = BG; x.fillRect(0, 0, W, H); if (o.redHold > 0) return; mx.clearRect(0, 0, W, H); o.maskOn = false; };
     const pickTex = () => { o.tex = [Math.floor(rnd() * 2), 1 + rnd() * 0.4, rnd(), rnd()]; };
     const pick = () => { prime = rnd() < 0.2; STEP = prime ? PRIME[Math.floor(rnd() * 4)] : EVEN[Math.floor(rnd() * 4)]; };
     const pickBeats = () => { prime = rnd() < 0.2; bBeats = prime ? [3, 5][Math.floor(rnd() * 2)] : [1, 2, 2, 4][Math.floor(rnd() * 4)]; };
-    function hitA() { const red = rnd() < RED; flash = Math.min(4, STEP); const k = 1 + Math.floor(rnd() * 3); clear(); const so = Math.floor(rnd() * 97); if (red) { pickTex(); mx.fillStyle = '#fff'; flash = Math.max(flash, 6); } for (let y = 0; y < H; y++) for (let i = 0; i < W; i++) { if (red && ((i >> k) * 7 + (y >> k) * 13 + so) % 9 < 2) { x.fillStyle = PAL[4]; x.fillRect(i, y, 1, 1); mx.fillRect(i, y, 1, 1); o.maskOn = true; continue; } const v = ((i >> k) + (y >> k) + Math.floor(rnd() * 2)) % 4; if (bayer[y & 3][i & 3] < v * 4) { x.fillStyle = PAL[v]; x.fillRect(i, y, 1, 1); } } }
+    function hitA() { const red = rnd() < RED || (o.forceRed > 0 && ++o.hitsOn >= 3 && o.forceRed--); flash = Math.min(4, STEP); const k = 1 + Math.floor(rnd() * 3); if (red) o.redHold = 0; clear(); const so = Math.floor(rnd() * 97); if (red) { pickTex(); mx.clearRect(0, 0, W, H); mx.fillStyle = '#fff'; o.redHold = 12; } for (let y = 0; y < H; y++) for (let i = 0; i < W; i++) { if (red && ((i >> k) * 7 + (y >> k) * 13 + so) % 9 < 2) { x.fillStyle = PAL[4]; x.fillRect(i, y, 1, 1); mx.fillRect(i, y, 1, 1); o.maskOn = true; continue; } const v = ((i >> k) + (y >> k) + Math.floor(rnd() * 2)) % 4; if (bayer[y & 3][i & 3] < v * 4) { x.fillStyle = PAL[v]; x.fillRect(i, y, 1, 1); } } }
     function hitB() {
       const red = rnd() < RED; if (red) pickTex();
-      slices = []; for (let i = 0, n = 3 + Math.floor(rnd() * 5); i < n; i++) slices.push({ y: Math.floor(rnd() * H), h: 1 + Math.floor(rnd() * 6), dx: Math.floor((rnd() - 0.5) * 24) });
+      slices = []; for (let i = 0, n = 3 + Math.floor(rnd() * 5); i < n; i++) slices.push({ y: Math.floor(rnd() * H), h: 1 + Math.floor(rnd() * 6), dx: Math.floor((rnd() - 0.5) * 24 + Math.sin(o.tx * Math.PI / 180) * 24) });
       blocks = []; for (let i = 0, n = 2 + Math.floor(rnd() * 4); i < n; i++) { const s = 4 * (1 + Math.floor(rnd() * 3)); blocks.push({ x: Math.floor(rnd() * W / 4) * 4, y: Math.floor(rnd() * H / 4) * 4, w: s, h: s * (1 + Math.floor(rnd() * 2)), c: (k => red && k === 3 ? 4 : k)(1 + Math.floor(rnd() * 3)), life: Math.min(STEP, 3 + Math.floor(rnd() * 4)) }); }
     }
     function crash() { inv = prime ? 4 : 3; for (let i = 0, n = prime ? 50 : 30; i < n; i++) { x.fillStyle = PAL[Math.floor(rnd() * 4)]; x.fillRect(Math.floor(rnd() * W / 2) * 2, Math.floor(rnd() * H), Math.floor(rnd() * 18), 1 + Math.floor(rnd() * 3)); } }
     function hit(B, s) { const a = B.a.includes(s), b = B.b.includes(s); if (a && b) { hitA(); hitB(); crash(); } else if (a) hitA(); else if (b) hitB(); }
     function decay() {
       if (flash > 0 && --flash === 0) clear();
+      if (o.redHold > 0 && --o.redHold === 0) { mx.clearRect(0, 0, W, H); o.maskOn = false; }
       for (const s of slices) { const d = x.getImageData(0, s.y, W, s.h); x.putImageData(d, s.dx, s.y); if (o.maskOn) { const m = mx.getImageData(0, s.y, W, s.h); mx.clearRect(0, s.y, W, s.h); mx.putImageData(m, s.dx, s.y); } s.dx = Math.round(s.dx * 0.5); }
       slices = slices.filter(s => s.dx !== 0);
       for (const b of blocks) { const on = b.life % 2; x.fillStyle = PAL[on ? b.c : 0]; x.fillRect(b.x, b.y, b.w, b.h); if (b.c === 4) { if (on) { mx.fillStyle = '#fff'; mx.fillRect(b.x, b.y, b.w, b.h); o.maskOn = true; } else mx.clearRect(b.x, b.y, b.w, b.h); } b.life--; }
@@ -48,13 +49,13 @@
     }
     function dust(dt) {
       x.fillStyle = 'rgba(16,16,16,' + (0.55 - T * 0.35) + ')'; x.fillRect(0, 0, W, H);
-      const tx = Math.sin(o.tx * Math.PI / 180) * 0.25, jit = T * T * 1.6;
+      const tx = Math.sin(o.tx * Math.PI / 180) * 0.7, jit = T * T * 1.6;
       for (const p of P) {
         p.ph += dt * (1 + T * 6);
         let ax = 0, ay = 0;
         if (o.px >= 0) { const dx = o.px - p.x, dy = o.py - p.y, d2 = dx * dx + dy * dy + 4; if (d2 < 600) { ax = dx / d2 * 1.2; ay = dy / d2 * 1.2; } }
         p.vx = (p.vx + ax * dt * 4) * 0.96; p.vy = (p.vy + ay * dt * 4) * 0.96;
-        p.x += (p.vx + tx * p.z + 0.01) * dt * 25 * p.z + (rnd() - 0.5) * jit; p.y += (p.vy + 0.015) * dt * 25 * p.z + (rnd() - 0.5) * jit;
+        p.x += (p.vx + tx * p.z) * dt * 25 * p.z + (rnd() - 0.5) * jit; p.y += (p.vy + 0.015) * dt * 25 * p.z + (rnd() - 0.5) * jit;
         p.x = ((p.x % W) + W) % W; p.y = ((p.y % H) + H) % H;
         if (p.z >= 0.35 + T * 0.65) continue;
         const tw = 0.5 + 0.5 * Math.sin(p.ph * 3); let v = 22 + p.z * (40 + T * 80) * tw; if (rnd() < T * 0.02) v = 180;
@@ -69,7 +70,7 @@
       if (first < 0) { first = landed + 2 + Math.floor(rnd() * 2); firstEnd = first + 2 + Math.floor(rnd() * 2); }
       const on = (t >= first && t < firstEnd) || t < until;
       if (on && !wasOn) { bar = 0; step = 0; cnt = 0; lastStep = -1; pick(); pickBeats(); if (bl) bStart = Math.floor((t - b0) / bl); clear(); }
-      if (!on && wasOn) { clear(); slices = []; blocks = []; inv = 0; flash = 0; }
+      if (!on && wasOn) { o.redHold = 0; clear(); slices = []; blocks = []; inv = 0; flash = 0; }
       wasOn = on;
       if (on) {
         if (bl) {

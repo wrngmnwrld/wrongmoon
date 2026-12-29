@@ -16,15 +16,25 @@
   const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const DIM = 0.9;   // Helligkeit des Glitch: 90 % vom Original
   const PAL = ['#101010', '#2b2b2f', '#65656c', '#b6b6bb', '#b3262c'];   // Original #101010 #2e2e32 #6e6e76 #c8c8ce, auf 90 % abgedunkelt; [4] = Rot
-  const RED = 0.02;   // in 2 % der Treffer ersetzt Rot den hellsten Ton (nie flächig, nie im Crash)
+  const RED = 0.02;   // Karussell (net): in 2 % der Treffer ersetzt Rot den hellsten Ton (nie flächig, nie im Crash)
+  const REDS = 3;     // Track läuft (world): genau 3 rote Momente pro Track, zufällig verteilt
+  let redPlan = null;
+  function redDue() {   // world: ist ein roter Moment fällig? Fällt er in eine ruhige Phase, kommt er im nächsten Ausbruch
+    if (MODE !== 'click' || !audio) return false;
+    const t = audio.currentTime;
+    if (!redPlan) { const d = isFinite(audio.duration) && audio.duration > 20 ? audio.duration : 180; redPlan = Array.from({ length: REDS }, () => 3 + rnd() * (d * 0.9 - 3)).sort((a, b) => a - b); }
+    if (!redPlan.length || t < redPlan[0]) return false;
+    redPlan.shift(); if (redPlan.length && redPlan[0] < t + 5) redPlan[0] = t + 5 + rnd() * 4;   // mindestens 5 s Abstand
+    return true;
+  }
   const BG = PAL[0];
   // Rot als Fenster in die Malerei: wo Rot fällt, scheint die digital gemalte Textur durch (window.WM_TEX aus js/pigment.js, Ebene #fxt)
   const TEX = () => window.WM_TEX || [];
   const tc = document.getElementById('fxt'), tx = tc ? tc.getContext('2d') : null;
   const mk = document.createElement('canvas'), mx = mk.getContext('2d');
-  let texI = 0, texS = 1, texX = 0, texY = 0, maskOn = false;
+  let texI = 0, texS = 1, texX = 0, texY = 0, maskOn = false, redHold = 0;   // redHold: wie lange ein roter Moment stehen bleibt (in 40-ms-Schritten)
   let W = 80, H = 80;
-  const clear = () => { x.fillStyle = BG; x.fillRect(0, 0, W, H); mx.clearRect(0, 0, W, H); maskOn = false; if (tx) tx.clearRect(0, 0, tc.width, tc.height); };
+  const clear = () => { x.fillStyle = BG; x.fillRect(0, 0, W, H); if (redHold > 0) return; mx.clearRect(0, 0, W, H); maskOn = false; if (tx) tx.clearRect(0, 0, tc.width, tc.height); };
   const pickTex = () => { texI = Math.floor(rnd() * 2); texS = 1 + rnd() * 0.4; texX = rnd(); texY = rnd(); };
   function drawTex() {   // Textur nur dort zeigen, wo die Maske (die roten Pixel) gesetzt ist
     if (!tx) return;
@@ -59,10 +69,11 @@
   const bayer = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
   let flash = 0, slices = [], blocks = [], inv = 0;
   function hitA() {
-    const red = rnd() < RED;
+    const red = MODE === 'click' ? redDue() : rnd() < RED;
     flash = Math.min(4, STEP);
     const k = 1 + Math.floor(rnd() * 3);
-    clear(); const so = Math.floor(rnd() * 97); if (red) { pickTex(); mx.fillStyle = '#fff'; flash = Math.max(flash, 6); }
+    if (red) redHold = 0;
+    clear(); const so = Math.floor(rnd() * 97); if (red) { pickTex(); mx.clearRect(0, 0, W, H); mx.fillStyle = '#fff'; redHold = 12; }
     for (let y = 0; y < H; y++) for (let i = 0; i < W; i++) {
       if (red && ((i >> k) * 7 + (y >> k) * 13 + so) % 9 < 2) { x.fillStyle = PAL[4]; x.fillRect(i, y, 1, 1); mx.fillRect(i, y, 1, 1); maskOn = true; continue; }   // ganze Felder: dort die Malerei
       const v = ((i >> k) + (y >> k) + Math.floor(rnd() * 2)) % 4;
@@ -70,9 +81,9 @@
     }
   }
   function hitB() {
-    const red = rnd() < RED; if (red) pickTex();
+    const red = MODE !== 'click' && rnd() < RED; if (red) pickTex();
     slices = [];
-    for (let i = 0, n = 3 + Math.floor(rnd() * 5); i < n; i++) slices.push({ y: Math.floor(rnd() * H), h: 1 + Math.floor(rnd() * 6), dx: Math.floor((rnd() - 0.5) * 30) });
+    for (let i = 0, n = 3 + Math.floor(rnd() * 5); i < n; i++) slices.push({ y: Math.floor(rnd() * H), h: 1 + Math.floor(rnd() * 6), dx: Math.floor((rnd() - 0.5) * 30 + Math.sin(tiltX * Math.PI / 180) * 30) });   // Zeilen rutschen in Kipprichtung
     blocks = [];
     for (let i = 0, n = 2 + Math.floor(rnd() * 4); i < n; i++) {
       const s = 4 * (1 + Math.floor(rnd() * 4));
@@ -92,6 +103,7 @@
   }
   function decay() {
     if (flash > 0 && --flash === 0) clear();
+    if (redHold > 0 && --redHold === 0) { mx.clearRect(0, 0, W, H); maskOn = false; }
     for (const s of slices) { const d = x.getImageData(0, s.y, W, s.h); x.putImageData(d, s.dx, s.y); if (maskOn) { const m = mx.getImageData(0, s.y, W, s.h); mx.clearRect(0, s.y, W, s.h); mx.putImageData(m, s.dx, s.y); } s.dx = Math.round(s.dx * 0.5); }
     slices = slices.filter(s => s.dx !== 0);
     for (const b of blocks) { const on = b.life % 2; x.fillStyle = PAL[on ? b.c : 0]; x.fillRect(b.x, b.y, b.w, b.h); if (b.c === 4) { if (on) { mx.fillStyle = '#fff'; mx.fillRect(b.x, b.y, b.w, b.h); maskOn = true; } else mx.clearRect(b.x, b.y, b.w, b.h); } b.life--; }
@@ -115,7 +127,7 @@
   // im Tempo des Tracks: ein Takt dauert 1, 2 oder 4 Schläge, ab und zu 3 oder 5 (der Stolperer); folgt der Abspielzeit
   let bStart = 0, bBeats = 2, lastStep = -1, curId = '';
   const pickBeats = () => { prime = rnd() < 0.2; bBeats = prime ? [3, 5][Math.floor(rnd() * 2)] : [1, 2, 2, 4][Math.floor(rnd() * 4)]; };
-  function resetMusic() { if (DUST) dustReset(); sched = []; wasOn = false; bar = 0; step = 0; cnt = 0; bStart = 0; lastStep = -1; pick(); pickBeats(); clear(); slices = []; blocks = []; inv = 0; flash = 0; }
+  function resetMusic() { if (DUST) dustReset(); redPlan = null; redHold = 0; sched = []; wasOn = false; bar = 0; step = 0; cnt = 0; bStart = 0; lastStep = -1; pick(); pickBeats(); clear(); slices = []; blocks = []; inv = 0; flash = 0; }
   function hitMusic(info) {   // läuft bei jedem Bildaufbau, damit die Treffer genau auf dem Schlag sitzen
     const bl = 60 / info[0], pos = (audio.currentTime - info[1]) / bl;
     if (pos >= 0) {
@@ -198,13 +210,13 @@
     if (t > firstEnd && (kick || (onBeat && rnd() < Math.pow(T, 3) * 0.35))) { kick = false; erupt(t, info); return; }
     kick = false;
     x.fillStyle = 'rgba(16,16,16,' + (0.55 - T * 0.35) + ')'; x.fillRect(0, 0, W, H);
-    const tx = Math.sin(tiltX * Math.PI / 180) * 0.25, ty = Math.sin(tiltY * Math.PI / 180) * 0.15, jit = T * T * 1.6;
+    const tx = Math.sin(tiltX * Math.PI / 180) * 0.7, ty = Math.sin(tiltY * Math.PI / 180) * 0.15, jit = T * T * 1.6;   // Kippen links/rechts: der Staub gleitet in diese Richtung
     for (const p of DP) {
       p.ph += dt * (1 + T * 6);
       let ax = 0, ay = 0;
       if (ptrX >= 0) { const dx = ptrX - p.x, dy = ptrY - p.y, d2 = dx * dx + dy * dy + 4; if (d2 < 900) { ax = dx / d2 * 1.2; ay = dy / d2 * 1.2; } }
       p.vx = (p.vx + ax * dt * 4) * 0.96; p.vy = (p.vy + ay * dt * 4) * 0.96;
-      p.x += (p.vx + tx * p.z + 0.01) * dt * 25 * p.z + (rnd() - 0.5) * jit;
+      p.x += (p.vx + tx * p.z) * dt * 25 * p.z + (rnd() - 0.5) * jit;
       p.y += (p.vy + ty * p.z + 0.015) * dt * 25 * p.z + (rnd() - 0.5) * jit;
       p.x = ((p.x % W) + W) % W; p.y = ((p.y % H) + H) % H;
       if (p.z >= 0.35 + T * 0.65) continue;   // ferner Staub taucht erst mit wachsender Spannung auf
@@ -235,7 +247,7 @@
         const info = BPM[id];
         on = DUST ? dustOn(audio.currentTime, info) : burstAt(audio.currentTime, info);
         if (on && !wasOn && info && info[0] > 0) { bStart = Math.floor((audio.currentTime - info[1]) * info[0] / 60); lastStep = -1; bar = 0; pickBeats(); }
-        if (!on && wasOn) { clear(); slices = []; blocks = []; inv = 0; flash = 0; cnt = 0; step = 0; }   // Blitz vorbei: harter Schnitt, Logo steht wieder klar
+        if (!on && wasOn) { redHold = 0; clear(); slices = []; blocks = []; inv = 0; flash = 0; cnt = 0; step = 0; }   // Blitz vorbei: harter Schnitt, Logo steht wieder klar
         wasOn = on;
         if (on && info && info[0] > 0) hitMusic(info);
       }
