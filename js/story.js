@@ -83,11 +83,12 @@
       rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
       const stopped = new Promise(r => { rec.onstop = r; });
       rec.start(1000); const src = source(dest, len); const t0 = performance.now(), flick = Math.min(3, len / 3);
+      const off = Math.floor(Math.random() * S.frames);   // Karussell beginnt bei jeder Aufnahme an einer zufälligen Stelle
       await new Promise(resolve => {
         const tick = async () => {
           const s = (performance.now() - t0) / 1000;
           if (s >= len + 0.1) return resolve();
-          if (s < flick) draw(await getF(Math.floor(s * 25) % S.frames), 0); else draw(await getF(S.frame), Math.min(1, (s - flick) / 0.8));
+          if (s < flick) draw(await getF((off + Math.floor(s * 25)) % S.frames), 0); else draw(await getF(S.frame), Math.min(1, (s - flick) / 0.8));
           say('Nehme auf … ' + Math.max(1, Math.ceil(len - s)) + ' s');
           requestAnimationFrame(tick);
         };
