@@ -80,6 +80,8 @@ $ld = ['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => 'WRON
   #panel{position:fixed;left:0;right:0;bottom:calc(56px + env(safe-area-inset-bottom, 0px));display:flex;flex-direction:column;align-items:center;gap:14px;
          opacity:0;transition:opacity .4s;pointer-events:none;text-align:center;padding:0 20px}
   body.stopped #panel{opacity:1}
+  body.stopped.calm #panel{opacity:0;pointer-events:none;transition:opacity 1.2s}
+  body.calm #mark{opacity:0;pointer-events:none}
   #panel.has-track{pointer-events:auto}
   #share{background:none;border:0;color:#bbb;font-size:18px;cursor:pointer;padding:4px 6px;text-shadow:0 0 8px #000}
   #share:hover{color:#fff}
@@ -456,9 +458,21 @@ $ld = ['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => 'WRON
     });
   }
 
-  function resume() { req++; reset(); body.classList.remove('stopped'); }
+  function resume() { req++; reset(); body.classList.remove('stopped'); body.classList.remove('calm'); }
+
+  // Ruhe beim Zuhören: nach ~7 s ohne Berührung verschwinden Titel, Playbar und Knöpfe; nur Logo und Glitch bleiben.
+  // Erstes Tippen holt die Anzeige zurück, das nächste schaltet wie gewohnt weiter.
+  let lastAct = Date.now();
+  const touchAct = () => { lastAct = Date.now(); };
+  addEventListener('pointerdown', touchAct, true); addEventListener('keydown', touchAct, true);
+  setInterval(() => {
+    const quiet = body.classList.contains('stopped') && !audio.paused && !body.classList.contains('regal') && !body.classList.contains('apparition');
+    if (quiet && Date.now() - lastAct > 7000) body.classList.add('calm');
+    else if (!quiet && audio.paused) body.classList.remove('calm');
+  }, 500);
 
   body.addEventListener('click', e => {
+    if (body.classList.contains('calm')) { body.classList.remove('calm'); lastAct = Date.now(); return; }
     if (e.target.closest('#player, #appear, #mark, #regal')) return;
     body.classList.contains('stopped') ? resume() : stop();
   });
