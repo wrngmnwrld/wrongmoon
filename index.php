@@ -57,11 +57,12 @@ $ld = ['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => 'WRON
   .stage{position:fixed;inset:0;background:#111 no-repeat center center;background-size:cover}
   #gif{background-image:url('wrongmoon_500x500px.gif')}
   #still{display:none}
-  #fx{position:fixed;inset:0;width:100%;height:100%;image-rendering:crisp-edges;image-rendering:pixelated;pointer-events:none}
+  #fx,#fxt{position:fixed;inset:0;width:100%;height:100%;image-rendering:crisp-edges;image-rendering:pixelated;pointer-events:none}
+  #fxt{image-rendering:auto}
   body.fx:not(.fxclick) #gif,body.fx:not(.fxclick) #vid{mix-blend-mode:lighten}
-  body.stopped #fx{display:none}
-  body.fxclick #fx{display:none}
-  body.fxclick.stopped #fx{display:block}
+  body.stopped #fx,body.stopped #fxt{display:none}
+  body.fxclick #fx,body.fxclick #fxt{display:none}
+  body.fxclick.stopped #fx,body.fxclick.stopped #fxt{display:block}
   body.fxclick #still{mix-blend-mode:lighten}
   body.fxdust{touch-action:none}
   video.stage{width:100%;height:100%;object-fit:cover;pointer-events:none;opacity:0;transition:opacity .3s}
@@ -132,7 +133,7 @@ $ld = ['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => 'WRON
 </head>
 <body<?= $FX ? ' class="fx' . ($FXMODE !== 'carousel' ? ' fxclick' : '') . ($FXMODE === 'dust' ? ' fxdust' : '') . '"' : '' ?>>
 <h1 class="sr">WRONG MOON</h1>
-<?php if ($FX): ?><canvas id="fx" data-mode="<?= $FXMODE ?>" aria-hidden="true"></canvas><?php endif; ?>
+<?php if ($FX): ?><canvas id="fx" data-mode="<?= $FXMODE ?>" aria-hidden="true"></canvas><canvas id="fxt" aria-hidden="true"></canvas><?php endif; ?>
 <div id="gif" class="stage"></div>
 <?php if ($HD): ?><video id="vid" class="stage" src="hd/hd.mp4" autoplay muted loop playsinline disablepictureinpicture disableremoteplayback x-webkit-airplay="deny"></video><?php endif; ?>
 <div id="still" class="stage"></div>
@@ -582,6 +583,7 @@ $ld = ['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => 'WRON
 })();
 </script>
 <?php if ($FXMODE === 'click' || $FXMODE === 'dust'): $bpm = []; foreach (wm_tracks() as $tid => $tt) if (isset($tt['bpm_src'])) $bpm[(string)$tid] = [(float)($tt['bpm'] ?? 0), (float)($tt['beat0'] ?? 0), (float)($tt['start'] ?? 0)]; ?><script>window.WM_BPM = <?= json_encode((object)$bpm, JSON_HEX_TAG) ?>;</script><?php endif; ?>
+<?php if ($FX && is_file(__DIR__ . '/js/pigment.js')): ?><script src="js/pigment.js?v=<?= @filemtime(__DIR__ . '/js/pigment.js') ?>"></script><?php endif; ?>
 <?php if ($FX): ?><script src="js/fx.js?v=<?= @filemtime(__DIR__ . '/js/fx.js') ?>" defer></script><?php endif; ?>
 </body>
 </html>
